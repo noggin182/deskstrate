@@ -37,9 +37,16 @@ stamps the EEPROM with the build date and resets the keymap and macros at boot w
 doesn't match, so every new build wiped them. `build.sh` uses the fixed
 `VIA_EEPROM_DATE` instead. Bump it only when the stored layout changes (layer or macro
 sizes, or a new `KEYCHRON_COMMIT` that moves things); that resets the keymap and macros
-once. Keep a VIA Save + Load backup anyway: the settings live in one flash sector, and
-losing power while QMK rewrites it (it erases the sector when its write log fills, often
-right after a macro save) still resets everything.
+once. The settings live in one flash sector, and losing power while QMK rewrites it (it erases
+the sector when its write log fills, often right after a macro save) still resets
+everything, so the PC's daemon keeps backups and offers to restore them (host/README.md,
+Keyboard backups).
+
+Stock QMK also resets everything when you hold Esc while plugging in (bootmagic), before
+it jumps to the bootloader. The keymap overrides `bootmagic_reset_eeprom()` so Esc only
+enters the bootloader. That only holds once a firmware with the override is on the
+keyboard: entering the bootloader with Esc from an older build (or Keychron's own
+firmware) still resets everything, so use the reset button under the space bar then.
 
 To flash: unplug, set the mode switch to Cable, hold Esc (or the reset button under the
 space bar) while plugging in, then flash the `.bin` with QMK Toolbox or

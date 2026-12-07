@@ -23,6 +23,10 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -I components/kvm_proto/include -I host/common \
             host/common/test_host_policy.cpp -o test_host_policy
           ./test_host_policy
+      - name: Test via_backup.h (keyboard VIA backups)
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -I host/common host/common/test_via_backup.cpp -o test_via_backup
+          ./test_via_backup
       - name: Test kvm_controls (the deck's and keyboard's key rules)
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -I components/kvm_proto/include -I components/kvm_controls/include \
