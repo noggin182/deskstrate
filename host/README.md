@@ -77,6 +77,26 @@ allow the firewall prompt on Private networks). `-Uninstall` removes either.
 The keyboard's Fn+knob (while the keyboard is on the Mac) presses the PC's volume
 keys, with Windows' usual on-screen indicator. DDC goes through dxva2, in the agent.
 
+### Keyboard backups
+
+While the keyboard (the Deskstrate Q3 Max, VID 3434 PID 0831) is on the PC, the daemon
+reads its VIA settings (keymap, knob and macros) over raw HID, as usevia.app does: a few
+seconds after it arrives (a KVM switch or a plug-in) and every 15 minutes while it stays.
+Reading writes nothing to the keyboard. When anything changed since the last backup it
+saves a new one, and keeps the last 20:
+
+- service: `%ProgramData%\Deskstrate\via-backups`, readable only by SYSTEM and
+  Administrators (macros can hold passwords);
+- standalone: `%LOCALAPPDATA%\Deskstrate\via-backups`.
+
+If the keyboard comes back with its macros empty while the last backup had some (its
+EEPROM was reset: Esc at power-up on old firmware, Fn+J+Z, or power lost while QMK
+rewrites its flash), a Yes/No box on the desktop offers to restore that backup. Yes
+writes it back and checks it by reading it again; No keeps the keyboard as it is and backs
+that up instead. Nothing is restored without asking. The log only gets counts (keys and
+knob slots that differ), never macro text. `--no-keyboard-backup` turns it off. The files
+use the format in `common/via_backup.h` (tests: `common/test_via_backup.cpp`).
+
 Logs: `%ProgramData%\Deskstrate\service.log` and `agent.log` (service), or
 `%LOCALAPPDATA%\Deskstrate\host.log` (standalone). Options `--no-topology` and
 `--core <ipv4>` (send to the core instead of broadcasting) go after `--service` in the service's command line.
