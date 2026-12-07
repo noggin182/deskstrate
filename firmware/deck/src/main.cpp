@@ -783,8 +783,10 @@ static void create_status_screen(void) {
     lv_obj_set_style_pad_all(routing_diagram, 0, 0);
     create_routing_diagram(routing_diagram, current_kvm_state);
 
-    create_status_label(screen, "VOLUME", 8, 178, 60, 16, &lv_font_montserrat_14, accent);
-    create_status_label(screen, "APP", 82, 178, 45, 16, &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
+    // The header lines up with the card's edges (x 8 to 127). VOLUME is about 60 px wide
+    // in Montserrat 14, so it gets 75: at 60 its "E" was clipped.
+    create_status_label(screen, "VOLUME", 8, 178, 75, 16, &lv_font_montserrat_14, accent);
+    create_status_label(screen, "APP", 87, 178, 40, 16, &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
     lv_obj_t *volume_card = create_status_card(screen, 193, 40);
     lv_obj_clear_flag(volume_card, LV_OBJ_FLAG_SCROLLABLE);
     create_volume_row(volume_card, KVM_LEVEL_PC, 2);
