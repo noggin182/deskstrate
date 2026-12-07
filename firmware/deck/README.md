@@ -54,7 +54,7 @@ is asleep it shows its colour at 1/16 of the usual brightness.
 
 ## Web page: live mirror
 
-`https://deck.deskstrate.nogsnet.com/` (or `http://<deck's IP>/` until it has a
+`https://deck.deskstrate.nogsnet.com/` (or `http://deskstrate-deck.local/` until it has a
 certificate) shows the TFT and the four key lights live, pixel for pixel (`src/web.cpp`,
 `src/mirror.cpp`). It is view only. The page opens a WebSocket at `/ws`; each region LVGL
 flushes to the panel is also copied into a shadow of the screen, and a sender task sends

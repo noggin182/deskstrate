@@ -1,4 +1,5 @@
-// Web page for deskstrate-deck (https://deck.deskstrate.nogsnet.com/):
+// Web page for deskstrate-deck (https://deck.deskstrate.nogsnet.com/, or
+// http://deskstrate-deck.local/ via mDNS):
 //   GET /            the screen and key lights, mirrored live (mirror.h)
 //   GET /ws          the mirror's WebSocket
 //   GET /api/status  version, uptime, Wi-Fi, free RAM and the mirror's viewers, as JSON

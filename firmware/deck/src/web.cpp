@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "mdns.h"
 #include "mirror.h"
 #include "web_tls.h"
 
@@ -110,6 +111,15 @@ esp_err_t status_get(httpd_req_t *req) {
     return httpd_resp_send(req, buf, n);
 }
 
+// deskstrate-deck.local, like the core and kb.
+void start_mdns() {
+    esp_err_t err = mdns_init();
+    if (err == ESP_OK) err = mdns_hostname_set("deskstrate-deck");
+    if (err == ESP_OK) err = mdns_instance_name_set("Deskstrate deck");
+    if (err == ESP_OK) err = mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
+    if (err != ESP_OK) ESP_LOGW(TAG, "mDNS: %s", esp_err_to_name(err));
+}
+
 // Registers the page, API and WebSocket on a server: the plain one, and the HTTPS one
 // each time web_tls (re)starts it.
 esp_err_t register_handlers(httpd_handle_t server) {
@@ -140,6 +150,7 @@ esp_err_t web_start() {
     httpd_handle_t server = nullptr;
     ESP_RETURN_ON_ERROR(httpd_start(&server, &cfg), TAG, "httpd start");
     ESP_RETURN_ON_ERROR(register_handlers(server), TAG, "handlers");
+    start_mdns();
 
     // HTTPS once a certificate is published. Without one (or if it fails) port 80 still works.
     const esp_err_t tls = web_tls::start("deck", server, register_handlers, mirror::server_stopping);
