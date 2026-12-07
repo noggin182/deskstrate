@@ -13,6 +13,9 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # Web page with the live screen mirror (web.cpp, mirror.cpp): WebSockets, and HTTPS
 # (components/web_tls) like the core and kb.
 CONFIG_HTTPD_WS_SUPPORT=y
+# mirror.cpp registers a viewer once the handshake is answered (ESP-IDF 6 doesn't call
+# the URI handler for the handshake).
+CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y
 # web_tls makes the board's CSR (off by default in ESP-IDF).
 CONFIG_MBEDTLS_X509_CREATE_C=y

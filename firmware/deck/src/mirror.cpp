@@ -248,9 +248,11 @@ esp_err_t send_text(httpd_req_t *req, const char *text) {
     return httpd_ws_send_frame(req, &frame);
 }
 
-esp_err_t ws_handler(httpd_req_t *req) {
-    if (req->method == HTTP_GET) {
-        // The handshake is done: a new viewer.
+// Called by httpd right after it has answered the WebSocket handshake. (ESP-IDF 6 no
+// longer calls the URI handler for the handshake, only for frames the client sends,
+// and the page sends none.)
+esp_err_t viewer_joined(httpd_req_t *req) {
+    {
         const int fd = httpd_req_to_sockfd(req);
         // Listed before the shadow is allocated, so the sender can't free it in between.
         taskENTER_CRITICAL(&viewers_mux);
@@ -277,6 +279,9 @@ esp_err_t ws_handler(httpd_req_t *req) {
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         return ESP_OK;
     }
+}
+
+esp_err_t ws_handler(httpd_req_t *req) {
     // The page sends nothing, but read and drop anything that comes.
     httpd_ws_frame_t frame = {};
     esp_err_t err = httpd_ws_recv_frame(req, &frame, 0);
@@ -359,6 +364,7 @@ esp_err_t register_handler(httpd_handle_t server) {
     uri.method = HTTP_GET;
     uri.handler = ws_handler;
     uri.is_websocket = true;
+    uri.ws_post_handshake_cb = viewer_joined;
     return httpd_register_uri_handler(server, &uri);
 }
 
