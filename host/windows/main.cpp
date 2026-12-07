@@ -19,11 +19,15 @@
 //                session (the Startup-shortcut install, and for debugging). Can't act on
 //                the sign-in or lock screen.
 //
+// It also backs up the keyboard's VIA settings whenever the keyboard is on the PC, and
+// offers to restore them if the keyboard comes back reset (via.h, on its own thread).
+//
 // The protocol runs on one thread with a hidden window: the socket reports through
 // WSAAsyncSelect and a 1 s timer asks for STATE while the core is silent.
 //
 // Options: --core <ipv4>  send to the core directly instead of broadcasting until it answers
 //          --no-topology  never change extend/duplicate
+//          --no-keyboard-backup  don't back up the keyboard's VIA settings (via.h)
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -45,6 +49,7 @@
 #include "kvm_proto.h"
 #include "level_report.h"
 #include "log.h"
+#include "via.h"
 
 namespace {
 
@@ -70,6 +75,7 @@ SOCKET g_sock = INVALID_SOCKET;
 NOTIFYICONDATAW g_tray = {};
 
 bool g_topology_enabled = true;
+bool g_keyboard_backup = true;  // --no-keyboard-backup turns off via.h
 in_addr g_core_fixed = {};        // --core, 0 = broadcast until the core answers
 in_addr g_core = {};              // where the last STATE came from
 ULONGLONG g_last_state_ms = 0;    // GetTickCount64() of the last STATE, 0 = never
@@ -391,6 +397,11 @@ int run_protocol(HINSTANCE inst) {
     const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     if (!com || !audio::start(g_hwnd, WM_APP_AUDIO)) trace("volume: not reported");
     ask_for_state();
+    if (g_keyboard_backup) {
+        // The service's backups go where only SYSTEM and Administrators can read them.
+        const bool service = g_mode == Mode::Service;
+        via::start(known_folder(service ? FOLDERID_ProgramData : FOLDERID_LocalAppData) + L"\\via-backups", service);
+    }
     // Only now: the SCM's handler posts controls to g_hwnd.
     if (g_mode == Mode::Service) report(SERVICE_RUNNING);
 
@@ -399,6 +410,7 @@ int run_protocol(HINSTANCE inst) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    via::stop();
     audio::stop();
     if (com) CoUninitialize();
     closesocket(g_sock);
@@ -468,6 +480,8 @@ void parse_args() {
             g_topology_enabled = false;
         } else if (wcscmp(argv[i], L"--core") == 0 && i + 1 < argc) {
             InetPtonW(AF_INET, argv[++i], &g_core_fixed);
+        } else if (wcscmp(argv[i], L"--no-keyboard-backup") == 0) {
+            g_keyboard_backup = false;
         } else if (wcscmp(argv[i], L"--service") == 0) {
             g_mode = Mode::Service;
         } else if (wcscmp(argv[i], L"--agent") == 0) {
