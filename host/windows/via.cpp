@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <aclapi.h>
 #include <sddl.h>
 #include <setupapi.h>
 #include <hidsdi.h>
@@ -218,9 +219,14 @@ void prepare_dir() {
     PSECURITY_DESCRIPTOR sd = nullptr;
     if (ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1,
                                                              &sd, nullptr)) {
-        if (!SetFileSecurityW(g_dir.c_str(), DACL_SECURITY_INFORMATION, sd)) {
-            trace("via: couldn't lock %ls (%lu)", g_dir.c_str(), GetLastError());
-        }
+        PACL dacl = nullptr;
+        BOOL present = FALSE, defaulted = FALSE;
+        GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted);
+        // PROTECTED: drop what ProgramData would pass down; also applied to files already there.
+        const DWORD err = SetNamedSecurityInfoW(const_cast<wchar_t *>(g_dir.c_str()), SE_FILE_OBJECT,
+                                                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                                                nullptr, nullptr, dacl, nullptr);
+        if (err != ERROR_SUCCESS) trace("via: couldn't lock %ls (%lu)", g_dir.c_str(), err);
         LocalFree(sd);
     }
 }
@@ -327,11 +333,13 @@ void log_diff(const char *what, const via_diff &d) {
 
 // One look at the keyboard. Returns how long until the next one.
 DWORD check(const std::wstring &path) {
-    Hid hid(path);
     via_snapshot now;
-    if (!hid.ok() || !dump(hid, now)) {
-        trace("via: couldn't read the keyboard");
-        return kRetryMs;
+    {
+        Hid hid(path);  // closed again before any question box, which can stay up for hours
+        if (!hid.ok() || !dump(hid, now)) {
+            trace("via: couldn't read the keyboard");
+            return kRetryMs;
+        }
     }
     via_snapshot last;
     std::wstring last_name;
