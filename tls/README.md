@@ -44,7 +44,7 @@ Flash firmware with `web_tls`, then save its CSR here and push to `main`:
 ```
 curl -L -o tls/core.csr http://deskstrate.local/api/tls/csr
 curl -L -o tls/kb.csr http://deskstrate-kb.local/api/tls/csr
-curl -L -o tls/deck.csr http://<deck's IP>/api/tls/csr
+curl -L -o tls/deck.csr http://deskstrate-deck.local/api/tls/csr
 ```
 
 The push runs the workflow, which rings the board's doorbell once the certificate is
