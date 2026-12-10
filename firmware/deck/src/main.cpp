@@ -1004,7 +1004,7 @@ static void display_flush_cb(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_
         area->y2 + 1,
         color_map
     ));
-    mirror::flush(area, color_map);  // the web page's copy (mirror.h)
+    mirror::flush(area, color_map, lv_disp_flush_is_last(disp_drv));  // the web page's copy (mirror.h)
 }
 
 static bool display_color_trans_done_cb(
@@ -1235,7 +1235,7 @@ extern "C" void app_main(void) {
     while (true) {
         // LVGL needs to know how much time has passed to handle animations and rendering
         lv_tick_inc(10);
-        mirror::poll();  // a new viewer on the web page gets the whole screen redrawn
+        mirror::poll();  // a new mirror viewer or a snapshot gets the whole screen redrawn
         lv_timer_handler(); 
 
         const uint32_t now_ms = pdTICKS_TO_MS(xTaskGetTickCount());

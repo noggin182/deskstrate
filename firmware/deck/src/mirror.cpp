@@ -45,7 +45,16 @@ int dirty_x1, dirty_y1, dirty_x2, dirty_y2;  // inclusive
 SemaphoreHandle_t send_lock;
 SemaphoreHandle_t job_done;
 
-std::atomic<bool> want_redraw{false};
+// Full redraws: a requester takes the next number; poll() invalidates the screen for the
+// newest request, and the last flush of the refresh that follows marks it done.
+std::atomic<uint32_t> redraw_req{0};
+uint32_t redraw_invalidated = 0;          // LVGL task only
+std::atomic<uint32_t> redraw_pending{0};  // invalidated, refresh not finished yet
+std::atomic<uint32_t> redraw_done{0};
+
+// Snapshots (GET /api/screen.bmp) keep the shadow screen while they read it.
+std::atomic<int> snapshot_holders{0};
+std::atomic<bool> snapshot_busy{false};
 std::atomic<bool> state_changed{true};
 portMUX_TYPE state_mux = portMUX_INITIALIZER_UNLOCKED;
 uint8_t key_rgb[4][3] = {};
@@ -123,7 +132,7 @@ void free_shadow() {
     xSemaphoreTake(shadow_lock, portMAX_DELAY);
     // A viewer may have joined (and found the shadow already there) since the snapshot.
     taskENTER_CRITICAL(&viewers_mux);
-    const bool watched = viewer_count > 0;
+    const bool watched = viewer_count > 0 || snapshot_holders > 0;
     taskEXIT_CRITICAL(&viewers_mux);
     if (watched) {
         xSemaphoreGive(shadow_lock);
@@ -140,7 +149,7 @@ void free_shadow() {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }
 
-// Allocates the shadow screen if it isn't. From a server's task, on a new viewer.
+// Allocates the shadow screen if it isn't. From a server's task, on a new viewer or snapshot.
 bool alloc_shadow() {
     xSemaphoreTake(shadow_lock, portMAX_DELAY);
     if (!shadow) {
@@ -272,7 +281,7 @@ esp_err_t viewer_joined(httpd_req_t *req) {
                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
             return send_text(req, "{\"error\":\"The deck has no RAM free for the mirror.\"}");
         }
-        want_redraw = true;
+        redraw_req.fetch_add(1);
         state_changed = true;
         ESP_LOGI(TAG, "viewer joined (fd %d); %u bytes free, largest block %u", fd,
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -292,9 +301,95 @@ esp_err_t ws_handler(httpd_req_t *req) {
     return httpd_ws_recv_frame(req, &frame, frame.len);
 }
 
+// GET /api/screen.bmp: the whole screen as a 24-bit BMP, freshly redrawn into the shadow
+// screen (so it works with nobody watching). One at a time.
+esp_err_t snapshot_get(httpd_req_t *req) {
+    if (snapshot_busy.exchange(true)) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        return httpd_resp_sendstr(req, "A snapshot is already being taken.\n");
+    }
+    snapshot_holders.fetch_add(1);
+    esp_err_t err = ESP_OK;
+    const char *problem = nullptr;
+    uint8_t *rows = nullptr;
+    if (!alloc_shadow()) {
+        problem = "The deck has no RAM free for the snapshot.\n";
+    } else {
+        // Redraw everything into the shadow, and wait for that refresh to finish.
+        const uint32_t mine = redraw_req.fetch_add(1) + 1;
+        const TickType_t start = xTaskGetTickCount();
+        while ((int32_t)(redraw_done.load() - mine) < 0) {
+            if (xTaskGetTickCount() - start > pdMS_TO_TICKS(kSnapshotWaitMs)) {
+                problem = "The screen didn't redraw in time.\n";
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    constexpr int kRowBytes = (kWidth * 3 + 3) & ~3;  // BMP rows pad to 4 bytes
+    constexpr int kRowsPerChunk = 8;
+    if (!problem) {
+        rows = static_cast<uint8_t *>(heap_caps_calloc(1, kRowBytes * kRowsPerChunk, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        if (!rows) problem = "The deck has no RAM free for the snapshot.\n";
+    }
+    if (problem) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        err = httpd_resp_sendstr(req, problem);
+    } else {
+        constexpr uint32_t kPixelBytes = kRowBytes * kHeight;
+        uint8_t header[54] = {'B', 'M'};
+        auto put32 = [&](int at, uint32_t v) {
+            for (int i = 0; i < 4; ++i) header[at + i] = (uint8_t)(v >> (8 * i));
+        };
+        put32(2, sizeof header + kPixelBytes);  // file size
+        put32(10, sizeof header);               // pixels start
+        put32(14, 40);                          // BITMAPINFOHEADER
+        put32(18, kWidth);
+        put32(22, kHeight);  // positive: rows go bottom-up
+        header[26] = 1;      // planes
+        header[28] = 24;     // bits per pixel
+        put32(34, kPixelBytes);
+        put32(38, 2835);  // 72 dpi
+        put32(42, 2835);
+        httpd_resp_set_type(req, "image/bmp");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        err = httpd_resp_send_chunk(req, reinterpret_cast<const char *>(header), sizeof header);
+        for (int y = kHeight - 1; y >= 0 && err == ESP_OK;) {
+            int n = 0;
+            for (; n < kRowsPerChunk && y >= 0; ++n, --y) {
+                uint8_t *out = rows + n * kRowBytes;
+                // A row at a time under the lock, so LVGL never waits long; a redraw
+                // landing mid-snapshot can at worst tear between rows.
+                xSemaphoreTake(shadow_lock, portMAX_DELAY);
+                if (shadow) {
+                    const uint16_t *in = shadow + y * kWidth;
+                    for (int x = 0; x < kWidth; ++x) {
+                        const uint16_t v = in[x];
+                        out[x * 3 + 0] = (uint8_t)(((v & 31) * 527 + 23) >> 6);           // B
+                        out[x * 3 + 1] = (uint8_t)((((v >> 5) & 63) * 259 + 33) >> 6);    // G
+                        out[x * 3 + 2] = (uint8_t)(((v >> 11) * 527 + 23) >> 6);          // R
+                    }
+                }
+                xSemaphoreGive(shadow_lock);
+            }
+            err = httpd_resp_send_chunk(req, reinterpret_cast<const char *>(rows), n * kRowBytes);
+        }
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, nullptr, 0);
+    }
+    heap_caps_free(rows);
+    snapshot_holders.fetch_sub(1);
+    snapshot_busy = false;
+    if (problem) ESP_LOGW(TAG, "snapshot: %s", problem);
+    return err;
+}
+
 }  // namespace
 
-void flush(const lv_area_t *area, const lv_color_t *pixels) {
+void flush(const lv_area_t *area, const lv_color_t *pixels, bool last) {
+    if (last) {
+        const uint32_t pending = redraw_pending.exchange(0);
+        if (pending) redraw_done = pending;
+    }
     if (!shadow_ready) return;
     const int x1 = area->x1 < 0 ? 0 : area->x1;
     const int y1 = area->y1 < 0 ? 0 : area->y1;
@@ -330,7 +425,12 @@ void flush(const lv_area_t *area, const lv_color_t *pixels) {
 }
 
 void poll() {
-    if (want_redraw.exchange(false)) lv_obj_invalidate(lv_scr_act());  // and the layers above it
+    const uint32_t req = redraw_req.load();
+    if (req != redraw_invalidated) {
+        redraw_invalidated = req;
+        lv_obj_invalidate(lv_scr_act());  // and the layers above it
+        redraw_pending = req;
+    }
 }
 
 void keys(const uint8_t rgb[4][3]) {
@@ -365,7 +465,13 @@ esp_err_t register_handler(httpd_handle_t server) {
     uri.handler = ws_handler;
     uri.is_websocket = true;
     uri.ws_post_handshake_cb = viewer_joined;
-    return httpd_register_uri_handler(server, &uri);
+    esp_err_t err = httpd_register_uri_handler(server, &uri);
+    if (err != ESP_OK) return err;
+    httpd_uri_t bmp = {};
+    bmp.uri = "/api/screen.bmp";
+    bmp.method = HTTP_GET;
+    bmp.handler = snapshot_get;
+    return httpd_register_uri_handler(server, &bmp);
 }
 
 void server_stopping(httpd_handle_t server) {

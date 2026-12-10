@@ -14,6 +14,10 @@
 //   {"keys":["rrggbb",...4 in controls::Key order],"bl":duty,"fade_ms":ms}
 // The key colours are the bytes sent to the NeoPixels; bl is the backlight's PWM duty
 // (of 255) it is fading to. A viewer the deck can't take gets {"error":"..."}.
+//
+// GET /api/screen.bmp is a one-off snapshot of the screen (24-bit BMP, 135 x 240): it
+// borrows the shadow screen, has LVGL redraw everything into it, and sends it. It works
+// with nobody watching; the key lights and backlight aren't in it.
 
 #include <cstdint>
 
@@ -27,10 +31,13 @@ inline constexpr int kMaxViewers = 2;
 inline constexpr uint32_t kFrameMs = 50;
 inline constexpr uint32_t kStateMs = 100;
 inline constexpr size_t kBandBytes = 8192;
+inline constexpr uint32_t kSnapshotWaitMs = 1000;  // for the redraw
 
-// From the LVGL task: the flush callback's area and pixels.
-void flush(const lv_area_t *area, const lv_color_t *pixels);
-// From the LVGL task, every loop: redraws the whole screen when a new viewer joined.
+// From the LVGL task: the flush callback's area and pixels, and whether it is the last
+// flush of this refresh (lv_disp_flush_is_last).
+void flush(const lv_area_t *area, const lv_color_t *pixels, bool last);
+// From the LVGL task, every loop: redraws the whole screen when a new viewer joined or
+// a snapshot wants it.
 void poll();
 // The key lights as sent to the strip, in controls::Key order.
 void keys(const uint8_t rgb[4][3]);
@@ -39,7 +46,7 @@ void backlight(uint8_t duty, uint32_t fade_ms);
 
 // Starts the sender task.
 esp_err_t start();
-// Registers GET /ws on a server (the plain one, and HTTPS each time it starts).
+// Registers GET /ws and GET /api/screen.bmp on a server (the plain one, and HTTPS each time it starts).
 esp_err_t register_handler(httpd_handle_t server);
 // Before a server stops: drops its viewers, after any send in progress has finished.
 void server_stopping(httpd_handle_t server);
