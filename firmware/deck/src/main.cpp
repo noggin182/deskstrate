@@ -767,7 +767,6 @@ static void update_volume(const uint8_t levels[KVM_LEVELS][KVM_LEVEL_LEN]) {
 
 static void create_status_screen(void) {
     const lv_color_t primary = lv_color_hex(0xE6EDF5);
-    const lv_color_t muted = lv_color_hex(0x91A3B8);
     const lv_color_t accent = lv_color_hex(0x55E6D2);
     lv_obj_t *screen = lv_scr_act();
 
@@ -783,10 +782,10 @@ static void create_status_screen(void) {
     lv_obj_set_style_pad_all(routing_diagram, 0, 0);
     create_routing_diagram(routing_diagram, current_kvm_state);
 
-    // The header lines up with the card's edges (x 8 to 127). VOLUME is about 60 px wide
-    // in Montserrat 14, so it gets 75: at 60 its "E" was clipped.
+    // The header lines up with the card's left edge (x 8). VOLUME is about 60 px wide in
+    // Montserrat 14, so it gets 75: at 60 its "E" was clipped. The logos in the card name
+    // each host, so the header needs nothing on its right.
     create_status_label(screen, "VOLUME", 8, 178, 75, 16, &lv_font_montserrat_14, accent);
-    create_status_label(screen, "APP", 87, 178, 40, 16, &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
     lv_obj_t *volume_card = create_status_card(screen, 193, 40);
     lv_obj_clear_flag(volume_card, LV_OBJ_FLAG_SCROLLABLE);
     create_volume_row(volume_card, KVM_LEVEL_PC, 2);
