@@ -68,6 +68,12 @@ only while someone is watching and freed when the last viewer leaves. At most tw
 viewers at once. `GET /api/status` shows free RAM, the lowest it has been, and the
 viewer count; the boot log prints free RAM once the page is up.
 
+`GET /api/screen.bmp` is a one-off snapshot of the screen as a 135 x 240 24-bit BMP, e.g.
+`curl -o deck.bmp http://deskstrate-deck.local/api/screen.bmp`. It borrows the shadow
+screen (so it needs the same RAM, freed again straight after), has LVGL redraw the whole
+screen into it, then sends it; it works with nobody watching. One at a time; a busy or
+out-of-RAM deck answers 503. The key lights and backlight level aren't in it.
+
 HTTPS is the shared `components/web_tls`, as on the core and kb. One-time setup: a DHCP
 reservation and an A record `deck.deskstrate` for the deck, then commit its CSR
 (`tls/README.md`).

@@ -145,7 +145,7 @@ esp_err_t web_start() {
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.lru_purge_enable = true;
-    cfg.max_uri_handlers = 16;  // ours (3) + web_tls::kHttpUriHandlers (7)
+    cfg.max_uri_handlers = 16;  // ours (4) + web_tls::kHttpUriHandlers (7)
     cfg.uri_match_fn = web_tls::uri_match;  // redirects everything to HTTPS once it's up
     httpd_handle_t server = nullptr;
     ESP_RETURN_ON_ERROR(httpd_start(&server, &cfg), TAG, "httpd start");
