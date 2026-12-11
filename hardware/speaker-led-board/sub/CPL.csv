@@ -1,0 +1,15 @@
+Designator,Mid X,Mid Y,Layer,Rotation
+LED1,7.3910mm,-3.0615mm,Top,247.5
+LED2,3.0615mm,-7.3910mm,Top,202.5
+LED3,-3.0615mm,-7.3910mm,Top,157.5
+LED4,-7.3910mm,-3.0615mm,Top,112.5
+LED5,-7.3910mm,3.0615mm,Top,67.5
+LED6,-3.0615mm,7.3910mm,Top,22.5
+LED7,3.0615mm,7.3910mm,Top,337.5
+LED8,7.3910mm,3.0615mm,Top,292.5
+LED9,0.0000mm,0.0000mm,Top,135
+C1,4.0447mm,4.0447mm,Top,45
+C2,0.0000mm,5.7200mm,Top,90
+C3,4.0447mm,-4.0447mm,Top,315
+C4,0.0000mm,-5.7200mm,Top,270
+C5,-4.0447mm,-4.0447mm,Top,225

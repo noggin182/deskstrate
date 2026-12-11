@@ -1,0 +1,35 @@
+Board,Ref(s),Qty per board,Boards,Total qty,Part,Value/Package,Mfr part,LCSC part,Fitted by,Est unit price GBP,Notes
+Speaker+sub snap-out panel,Bare board,1,5,5,PCB,"71x33mm 0.8mm green, 2 speaker rings + 1 sub ring",,,JLC,,£28.62 ex VAT all in: 5 panels with 2 assembled
+Speaker+sub snap-out panel,LED1-LED23,23,2,46,RGB LED,LED-SMD 2.0x2.0,SK6805-EC20,C2890036,JLC,0.08,In the £28.62
+Speaker+sub snap-out panel,C1-C15,15,2,30,Capacitor,100nF 16V X7R 0402,CL05B104KO5NNNC,C1525,JLC,<0.01,In the £28.62
+Deck board,Bare board,1,5,5,PCB,78.86x50.8mm 1.6mm black,,,JLC,,Price needs re-quoting (was £25.85 ex VAT before the USB serial change): 5 boards with 2 assembled
+Deck board,LED1-LED4,4,2,8,Key LED,SK6812MINI-EA reverse mount,SK6812MINI-EA,C5378731,JLC,0.08,
+Deck board,U1,1,2,2,USB to serial chip,SOP-16,CH340C,C7464026,JLC,0.45,"Feather RX/TX (GPIO2/GPIO1). Runs on the Feather's 3.3V"
+Deck board,U2,1,2,2,3.3V to 5V level shifter,SOT-23-5,SN74AHCT1G125DBVR,C7484,JLC,0.10,Key LEDs
+Deck board,U3,1,2,2,USB ESD protection,SOT-23-6,USBLC6-2SC6 (TECH PUBLIC),C2827654,JLC,0.04,
+Deck board,Q1,1,2,2,NPN transistor,SOT-23,MMBT3904,C20526,JLC,0.01,Remote reset
+Deck board,D1,1,2,2,Schottky diode 3A,SMA,SS34 (MDD),C8678,JLC,0.03,5V input from the sub
+Deck board,"C1-C4, C6-C8",7,2,14,Capacitor,100nF 0805,CC0805KRX7R9BB104,C49678,JLC,0.01,
+Deck board,C5,1,2,2,Capacitor,10uF 0805,CL21A106KAYNNNE,C15850,JLC,0.02,
+Deck board,"R1, R2",2,2,4,Resistor,5.1k 0805,0805W8F5101T5E,C27834,JLC,<0.01,USB-C CC pins
+Deck board,"R3, R5",2,2,4,Resistor,10k 0805,0805W8F1002T5E,C17414,JLC,<0.01,"Reset transistor, pull-down on D9"
+Deck board,J1,1,2,2,USB-C socket,16-pin,TYPE-C-31-M-12 (HRO),C165948,JLC,0.14,
+Deck board,SW1-SW4,4,2,8,Key hot-swap socket,MX,CPG151101S11-16 (HanElectricity),C41430893,JLC,0.03,Lines up in JLCPCB's preview
+Top plate,Bare board,1,5,5,PCB,54.73x50.8mm 1.6mm black,,,JLC,0.61,£3.06 ex VAT for 5; one needed per deck
+Frame,Bare board,5,1,5,PCB,54.73x50.8mm 1.6mm black,,,JLC,0.61,£3.06 ex VAT for 5; all five used in one deck
+Deck (Matt's parts),,1,1,1,Female header,1x16 2.54mm,,,Matt,,Has assorted headers
+Deck (Matt's parts),,1,1,1,Female header,1x12 2.54mm,,,Matt,,Has assorted headers
+Deck (Matt's parts),,2,1,2,Lego mount,Adafruit 6054,6054,,Matt,,Already has
+Deck (Matt's parts),,2,1,2,Screw,M2.5x6mm,,,Matt,,"Feather end, away from the USB. Fit before the Feather"
+Deck (Matt's parts),,2,1,2,Screw,"M2.5, about 18mm",,,Matt,,"USB end, through the Feather. Length = header gap + about 7mm; measure first"
+Deck (Matt's parts),,2,1,2,Spacer,"M2.5 clearance, max 5mm wide, about 11mm",,,Matt,,Between the Feather and deck board. Must match the header gap; measure first
+Deck (Matt's parts),,4,1,4,Screw,M2.5x14mm,,,Matt,,Key end. Check length with calipers. No standoffs needed
+Deck (Matt's parts),,2,1,2,Screw (optional),M2.5x14mm,,,Matt,,Middle two holes
+Deck (Matt's parts),,2,1,2,Nut (optional),M2.5,,,Matt,,Under the middle two holes. 6mm washer fits too
+Deck (Matt's parts),,1,1,1,Packing,about 0.2mm card or tape,,,Matt,,Under the top plate
+Deck (Matt's parts),,1,1,1,Feather ESP32-S3 TFT,with pins,,,Matt,,Already has
+Deck (Matt's parts),,4,1,4,MX key switch,,,,Matt,,Already has
+Deck (Matt's parts),,4,1,4,Keycap,1.25u,,,Matt,,Already has
+Sub wiring,,,1,,USB-C breakout for the sub end,,,,Matt,,Already sorted
+Sub wiring,,,,,PS/2 leads,,,,Matt,,Already has; from the project notes
+Sub wiring,,,,,Enamelled wire,,,,Matt,,From the project notes; amount not worked out
