@@ -1,0 +1,27 @@
+# Gerber and Excellon files are plain text; keep them LF so they match what was sent to the fab.
+*.gbr text eol=lf
+*.drl text eol=lf
+*.DRL text eol=lf
+*.gtl text eol=lf
+*.GTL text eol=lf
+*.gbl text eol=lf
+*.GBL text eol=lf
+*.gto text eol=lf
+*.GTO text eol=lf
+*.gbo text eol=lf
+*.GBO text eol=lf
+*.gts text eol=lf
+*.GTS text eol=lf
+*.gbs text eol=lf
+*.GBS text eol=lf
+*.gtp text eol=lf
+*.GTP text eol=lf
+*.gbp text eol=lf
+*.GBP text eol=lf
+*.gko text eol=lf
+*.GKO text eol=lf
+# Raw bitmaps and pickles the scripts read
+*.raw binary
+*.rgb binary
+*.pkl binary
+*.pdf binary

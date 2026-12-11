@@ -1,0 +1,15 @@
+import re,sys
+p='D:/Projects/deck-board/logo/'; a={n:open(p+n+'.svg').read().strip() for n in('deskstrate-logo','deskstrate-logo-as-sent')}
+def big(s): return re.sub(r'width="26mm" height="[\d.]+mm"','style="width:100%;height:auto"',s).replace('#000','#fff')
+B=lambda n,w,t: f'<button class="b" data-d="{n}" data-w="{w}" hidden>{t}</button>'
+def block(n,t): return f'<div class="k">{big(a[n])}</div><p>{B(n,"","Download black SVG")}{B(n,"-white","Download white SVG")}<button class="b" data-n="{n}">Copy SVG code</button></p><script type="text/plain" id="{n}">{a[n]}</script>'
+svg=a['deskstrate-logo']; inner=re.search(r'<path.*?/>',svg)[0].replace('#000','#fff'); hh=float(re.search(r'viewBox="0 0 26 ([\d.]+)"',svg)[1]); H=50.8
+fr=f'<svg viewBox="0 38 54.73 13" style="width:100%"><path d="M0 0H54.73V{H-2.54}a2.54 2.54 0 0 1-2.54 2.54H2.54A2.54 2.54 0 0 1 0 {H-2.54}Z" fill="#101114"/><rect x="3.4" width="47.9" height="{H-6.275}" rx="2" fill="#f1f2f6"/>'+''.join(f'<circle cx="{x}" cy="{H-2.54}" r="1.35" fill="#f1f2f6"/>' for x in(2.54,34.41,52.19))+f'<g transform="translate(5.6 {H-2.54-hh/2})">{inner}</g></svg>'
+zoom=f'<svg viewBox="-.3 -.1 5.4 4.1" style="width:100%;max-width:520px">{inner}</svg>'
+kz=f'<svg viewBox="10.1 -.1 3.6 4.1" style="width:100%;max-width:350px">{inner}</svg>'
+js='''<script>
+const src=n=>document.getElementById(n).textContent;
+document.querySelectorAll("button[data-n]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(src(b.dataset.n));b.textContent="Copied"}catch(e){b.textContent="Copy was blocked"}});
+(async()=>{const d=window.claude&&await claude.use("downloads");if(!d)return;document.querySelectorAll("button[data-d]").forEach(b=>{b.hidden=false;b.onclick=async()=>{const w=b.dataset.w;let t=src(b.dataset.d);if(w)t=t.replace("#000","#fff");try{await d.save({filename:b.dataset.d+w+".svg",data:t})}catch(e){}}})})();
+</script>'''
+open(sys.argv[1],'w',encoding='utf8').write('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deskstrate logo</title><style>:root{color-scheme:light dark}body{margin:0;font:17px/1.5 system-ui,sans-serif;background:light-dark(#fff,#15161a);color:light-dark(#15161a,#f1f2f6)}main{max-width:900px;margin:auto;padding:24px 18px 60px}h1{font-size:30px;line-height:1.15;margin:0 0 18px}h2{font-size:20px;margin:34px 0 8px}.k{background:#101114;padding:26px 22px;border-radius:8px}.z{display:flex;flex-wrap:wrap;gap:24px}.z svg{flex:1 1 220px}.f{background:#f1f2f6;border-radius:8px;overflow:hidden}svg{display:block}p{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}[hidden]{display:none!important}.b{font:600 16px system-ui,sans-serif;min-height:44px;box-sizing:border-box;padding:9px 16px;border:2px solid currentColor;border-radius:6px;background:none;color:inherit;cursor:pointer}</style></head><body><main><h1>Deskstrate logo</h1>'+block('deskstrate-logo','')+'<h2>The D and k, close up</h2><div class="k z">'+zoom+kz+'</div>'+'<h2>On the frame, 26 mm wide</h2><div class="f">'+fr+'</div></main>'+js+'</body></html>')
