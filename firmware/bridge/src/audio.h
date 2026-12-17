@@ -9,12 +9,17 @@
 // (BCLK and WS out, optional MCLK at 256 x 48 kHz).
 #pragma once
 
+#include <cstdint>
+
 #include "esp_err.h"
 
 namespace audio {
 
 // Starts I2S and the task that moves audio from USB to I2S.
 esp_err_t start();
+
+// How many times the audio task has gone round its loop (a health check).
+uint32_t loops();
 
 // How many times the audio task has gone round its loop (a health check).
 uint32_t loops();
