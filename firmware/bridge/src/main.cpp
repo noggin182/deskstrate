@@ -60,7 +60,7 @@ extern "C" void app_main(void) {
         udp::report_level();
         if (i % 50 == 0) {  // every 5 s, integers only
             const audio::Stats st = audio::stats();
-            ESP_LOGI(TAG, "a %d l%u in%u i2s%u sh%u id%u pk%d dr%u", audio_err == ESP_OK, (unsigned)st.loops / 5,
+            ESP_LOGI(TAG, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u", audio_err == ESP_OK ? "" : "NO AUDIO ", (unsigned)st.loops / 5,
                      (unsigned)st.frames / 5, (unsigned)st.played / 5, (unsigned)st.shorts, (unsigned)st.idle,
                      (int)st.peak, (unsigned)usb::dropped());
         }

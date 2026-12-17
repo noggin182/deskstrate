@@ -21,10 +21,10 @@ target_compile_definitions(${tusb_lib} PUBLIC
     CFG_TUD_AUDIO_ENABLE_FEEDBACK_EP=1
     # (48 + 1) frames x 2 bytes x 2 channels: TUD_AUDIO_EP_SIZE(false, 48000, 2, 2)
     CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX=196
-    # 24 x the endpoint (~24 ms). The FIFO-count feedback holds it half full (~12 ms of
-    # latency), and the audio task can be away a whole 10 ms FreeRTOS tick without the
-    # FIFO overflowing: at 4 ms it dropped ~60% of the stream with no I2S clock.
-    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ=784
+    # 8 x the endpoint (~8 ms; the feedback holds it half full, ~4 ms of latency). With a
+    # 10 ms FreeRTOS tick a 4 ms FIFO overflowed between the audio task's wakes and lost
+    # ~60% of the stream; the bridge now runs a 1 ms tick (sdkconfig.defaults).
+    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ=1568
     # HID control buffer: room for a 1031-byte UPDATE report plus its ID (ds_hid.h).
     CFG_TUD_HID_EP_BUFSIZE=1040
 )
