@@ -16,4 +16,7 @@ namespace audio {
 // Starts I2S and the task that moves audio from USB to I2S.
 esp_err_t start();
 
+// How many times the audio task has gone round its loop (a health check).
+uint32_t loops();
+
 }  // namespace audio

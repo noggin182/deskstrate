@@ -53,8 +53,13 @@ extern "C" void app_main(void) {
     ota_pull::confirm_boot(err == ESP_OK);
     status_led::set_ready();
 
-    for (;;) {
+    // Bench check, for as long as the stream meter is being debugged: whether audio started,
+    // and that its task is running (the boot lines are lost before the host reads them).
+    for (int i = 1;; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
         udp::report_level();
+        if (i % 100 == 0) {
+            ESP_LOGI(TAG, "audio %s, task loops %u", esp_err_to_name(audio_err), (unsigned)audio::loops());
+        }
     }
 }

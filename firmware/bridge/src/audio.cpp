@@ -27,6 +27,7 @@ constexpr size_t kChunk = kFrames * BRIDGE_CHANNELS * BRIDGE_BYTES_PER_SAMPLE;
 constexpr uint16_t kPrime = CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ / 2;
 
 i2s_chan_handle_t tx = nullptr;
+volatile uint32_t task_loops = 0;  // for loops(), read by the main task
 
 gpio_num_t pin(int n) { return n < 0 ? I2S_GPIO_UNUSED : static_cast<gpio_num_t>(n); }
 
@@ -83,6 +84,7 @@ void task(void *) {
         const bool streaming = usb::mounted() && usb::streaming();
         size_t got = 0;
         meter.loops++;
+        task_loops++;
         if (streaming) {
             meter.fifo += tud_audio_available();
             if (!primed && tud_audio_available() >= kPrime) primed = true;
@@ -134,6 +136,8 @@ void task(void *) {
 }
 
 }  // namespace
+
+uint32_t loops() { return task_loops; }
 
 esp_err_t start() {
 #if CONFIG_DESKSTRATE_BRIDGE_I2S_MASTER
