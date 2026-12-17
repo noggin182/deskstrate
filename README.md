@@ -9,9 +9,9 @@ USB hubs switch over SWD.
 | `firmware/core` | Central box (ESP32-S3 Mini). Headless source of truth: DDC, SWD, UDP server. `deskstrate` |
 | `firmware/deck` | Desk unit (Feather ESP32-S3 TFT + NeoKeys). Screen and keys; client of the core. `deskstrate-deck` |
 | `firmware/kb` | XIAO ESP32S3 Plus inside the keyboard: Wi-Fi and a UART to the keyboard's STM32, asleep off USB. `deskstrate-kb` |
-| `firmware/bridge` | S3 Super Mini on the Mac's dock: passes `kvm_proto` between the Mac's USB serial port and UDP 18200 (the Mac's VPN blocks the LAN). `deskstrate-bridge` |
+| `firmware/bridge` | S3 Super Mini on the Mac's dock: a "Deskstrate" USB speaker + HID device that passes `kvm_proto` between the Mac and UDP 18200 (the Mac's VPN blocks the LAN), and plays the Mac's sound out over I2S. `deskstrate-bridge` |
 | `firmware/keyboard` | QMK for the Keychron Q3 Max (UK ISO): our keymap and link code on top of Keychron's fork, plus the VIA definition |
-| `host` | Host daemons for the PC (Windows service) and the Mac (LaunchAgent, through the serial bridge): display layout, wake on switch, the desk's sleep (DDC standby on their own input), volume from the keyboard's Fn+knob, and their own volume for the deck |
+| `host` | Host daemons for the PC (Windows service) and the Mac (LaunchAgent, through the bridge on its dock): display layout, wake on switch, the desk's sleep (DDC standby on their own input), volume from the keyboard's Fn+knob, and their own volume for the deck |
 | `components/kvm_proto` | UDP wire format shared by core, deck, kb and the host daemons |
 | `components/kvm_controls` | What a deck key or keyboard Fn key asks the core for; shared by deck and kb, tested on a PC |
 | `components/usb_ids` | Every USB VID/PID our devices present (pid.codes test PIDs for now); table in `docs/usb-ids.md` |

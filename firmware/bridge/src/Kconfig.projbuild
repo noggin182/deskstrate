@@ -7,4 +7,33 @@ menu "Deskstrate bridge"
         help
             GPIO48 on an S3 Super Mini (HW-747); GPIO21 on an S3 Mini or S3-Zero.
 
+    config DESKSTRATE_BRIDGE_I2S_MASTER
+        bool "I2S master (bench tests only)"
+        default n
+        help
+            Normally the bridge is the I2S slave: the speaker-side ESP drives BCLK and WS.
+            As master the bridge drives them itself (and MCLK, if set), for testing with a
+            DAC such as a PCM5100 straight on the bridge.
+
+    config DESKSTRATE_BRIDGE_I2S_BCLK_GPIO
+        int "I2S BCLK GPIO"
+        range 0 48
+        default 4
+
+    config DESKSTRATE_BRIDGE_I2S_WS_GPIO
+        int "I2S WS (LRCLK) GPIO"
+        range 0 48
+        default 5
+
+    config DESKSTRATE_BRIDGE_I2S_DOUT_GPIO
+        int "I2S data out GPIO"
+        range 0 48
+        default 6
+
+    config DESKSTRATE_BRIDGE_I2S_MCLK_GPIO
+        int "I2S MCLK GPIO (master only), -1 for none"
+        range -1 48
+        default 7
+        depends on DESKSTRATE_BRIDGE_I2S_MASTER
+
 endmenu

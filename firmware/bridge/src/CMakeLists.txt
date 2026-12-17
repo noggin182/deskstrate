@@ -1,5 +1,28 @@
 idf_component_register(
-    SRCS "main.cpp" "serial.cpp" "udp.cpp"
+    SRCS "main.cpp" "usb.cpp" "usb_desc.c" "audio.cpp" "udp.cpp" "update.cpp"
     INCLUDE_DIRS "."
-    REQUIRES esp_app_format esp_driver_gpio esp_driver_usb_serial_jtag esp_netif esp_wifi kvm_proto lwip ota_pull status_led wifi_sta
+    REQUIRES app_update esp_app_format esp_driver_gpio esp_driver_i2s esp_netif esp_timer esp_wifi
+             kvm_proto ds_hid usb_ids lwip ota_pull status_led wifi_sta
+)
+
+# TinyUSB's USB audio class, which esp_tinyusb's Kconfig doesn't cover: a UAC1 speaker,
+# 48 kHz 16-bit stereo, with a feedback endpoint (usb_desc.c). PUBLIC so this component's
+# sources see the same configuration.
+# (From the registry it is espressif__esp_tinyusb; from a local override_path, esp_tinyusb.)
+idf_build_get_property(build_components BUILD_COMPONENTS)
+if("espressif__esp_tinyusb" IN_LIST build_components)
+    idf_component_get_property(tusb_lib espressif__esp_tinyusb COMPONENT_LIB)
+else()
+    idf_component_get_property(tusb_lib esp_tinyusb COMPONENT_LIB)
+endif()
+target_compile_definitions(${tusb_lib} PUBLIC
+    CFG_TUD_AUDIO=1
+    CFG_TUD_AUDIO_ENABLE_EP_OUT=1
+    CFG_TUD_AUDIO_ENABLE_FEEDBACK_EP=1
+    # (48 + 1) frames x 2 bytes x 2 channels: TUD_AUDIO_EP_SIZE(false, 48000, 2, 2)
+    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX=196
+    # 4 x the endpoint, as the FIFO-count feedback needs (TinyUSB's speaker example)
+    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ=784
+    # HID control buffer: room for a 1031-byte UPDATE report plus its ID (ds_hid.h).
+    CFG_TUD_HID_EP_BUFSIZE=1040
 )

@@ -1,16 +1,19 @@
-// deskstrate-bridge: an ESP32-S3 Super Mini on the Mac's dock. The Mac is on a work VPN
-// that keeps it from sending to the LAN, so its daemon talks kvm_proto over this board's
-// USB serial port instead, and the board passes it to and from UDP 18200 on Wi-Fi
-// (serial.h, udp.h). A plain passthrough: it never reads kvm_proto. The port being there
-// is how the Mac's daemon knows it is docked.
+// deskstrate-bridge: an ESP32-S3 Super Mini on the Mac's dock, and the first "Deskstrate"
+// host device (usb_ids.h DS_PID_HOST, docs/usb-hid.md). The Mac sees a USB speaker plus
+// HID; the bridge passes the core's kvm_proto between UDP 18200 on Wi-Fi and the Mac's HID
+// reports (udp.h, usb.h), and plays the Mac's sound out over I2S (audio.h). The Mac is on a
+// work VPN that keeps it from sending to the LAN, so it never needs the network itself.
 // Updates itself from GitHub releases like the other boards (ota_pull).
+#include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "ota_pull.h"
 #include "sdkconfig.h"
-#include "serial.h"
 #include "status_led.h"
 #include "udp.h"
+#include "usb.h"
 #include "wifi_sta.h"
 
 static const char *TAG = "bridge";
@@ -21,12 +24,17 @@ static void fault(const char *what, esp_err_t err) {
     status_led::set_fault(status_led::kFaultStartup, true);
 }
 
+static void on_request(const kvm_msg_t &request) { udp::send_request(request); }
+
 extern "C" void app_main(void) {
-    // First, so every log line from here on reaches the Mac as a "# " comment.
-    const esp_err_t serial_err = serial::start();
     status_led::start(static_cast<gpio_num_t>(CONFIG_DESKSTRATE_BRIDGE_LED_GPIO));
-    if (serial_err != ESP_OK) fault("serial port", serial_err);
+    // First, so every log line from here on reaches the Mac as a LOG report.
+    const esp_err_t usb_err = usb::start(on_request);
+    if (usb_err != ESP_OK) fault("USB", usb_err);
     ESP_LOGI(TAG, "Deskstrate bridge %s", esp_app_get_description()->version);
+
+    const esp_err_t audio_err = audio::start();
+    if (audio_err != ESP_OK) fault("I2S audio", audio_err);
 
     esp_err_t err = wifi_sta_start(kHostname);
     if (err != ESP_OK) fault("Wi-Fi", err);
@@ -36,15 +44,17 @@ extern "C" void app_main(void) {
         err = udp::start();
         if (err != ESP_OK) fault("UDP", err);
     }
-    if (err == ESP_OK && serial_err == ESP_OK) {
-        err = serial::start_reader(udp::send_line);
-        if (err != ESP_OK) fault("serial reader", err);
-    }
     if (err == ESP_OK) {
         err = ota_pull::start(ota_pull::kBridgePort);
         if (err != ESP_OK) fault("updater", err);
     }
-    // A new OTA image that can't get back on the network, or can't update again, rolls back.
+    // A new OTA image that can't get back on the network, or can't update again, rolls
+    // back. USB and audio don't block it: a broken USB side still leaves OTA to fix it.
     ota_pull::confirm_boot(err == ESP_OK);
     status_led::set_ready();
+
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        udp::report_level();
+    }
 }
