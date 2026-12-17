@@ -168,6 +168,7 @@ func espPorts() -> [EspPort] {
 
 var topologyEnabled = true
 var bridgeSerial: String?
+var updatePath: String?
 var serials: [UInt8: UInt32] = [UInt8(KVM_MON_LEFT.rawValue): 810562882, UInt8(KVM_MON_RIGHT.rawValue): 810959170]
 
 func log(_ message: String) {
@@ -190,6 +191,9 @@ do {
         switch arg {
         case "--no-topology": topologyEnabled = false
         case "--bridge-serial": bridgeSerial = args.next()
+        case "--update":  // --update <firmware.bin>: flash a docked HID bridge
+            guard let path = args.next() else { FileHandle.standardError.write("--update <firmware.bin>\n".data(using: .utf8)!); exit(2) }
+            updatePath = path
         case "--list-bridges":
             for p in espPorts() { print("\(p.serial) \(p.path)") }
             exit(0)
@@ -748,8 +752,91 @@ func startHid() {
 }
 var hidManager: IOHIDManager?
 
+// ---- firmware update over HID (--update) ---------------------------------------
+
+/// `deskstrate-host --update <firmware.bin>`: sends an image to a docked HID bridge in
+/// UPDATE reports and waits for it to check the image and restart. Runs on its own,
+/// beside the daemon (both can have the device open).
+func runUpdate(_ path: String) -> Int32 {
+    func fail(_ s: String) -> Int32 { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); return 1 }
+    guard let image = FileManager.default.contents(atPath: path), !image.isEmpty else { return fail("can't read \(path)") }
+
+    let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    IOHIDManagerSetDeviceMatching(mgr, [
+        kIOHIDVendorIDKey: Int(DS_USB_VID),
+        kIOHIDProductIDKey: Int(DS_PID_HOST),
+        kIOHIDPrimaryUsagePageKey: Int(DS_HID_USAGE_PAGE),
+        kIOHIDPrimaryUsageKey: Int(DS_HID_USAGE),
+    ] as CFDictionary)
+    IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+    let devs = (IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice>).map(Array.init) ?? []
+    guard devs.count == 1, let dev = devs.first else {
+        return fail(devs.isEmpty ? "no Deskstrate HID device found" : "\(devs.count) Deskstrate devices found: unplug all but one")
+    }
+    guard IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { return fail("can't open the device") }
+    print("device \(hidProperty(dev, kIOHIDSerialNumberKey)) (\(identify(dev)))")
+
+    func send(_ payload: [UInt8]) -> Bool {
+        let report = [UInt8(DS_RID_UPDATE)] + payload
+        return IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, CFIndex(DS_RID_UPDATE), report, report.count) == kIOReturnSuccess
+    }
+    /// (state, error, received, size), or nil if it can't be read.
+    func status() -> (UInt8, UInt8, UInt32, UInt32)? {
+        var buf = [UInt8](repeating: 0, count: 1 + Int(DS_HID_UPDATE_STATUS_LEN))
+        var len = CFIndex(buf.count)
+        guard IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(DS_RID_UPDATE_STATUS), &buf, &len) == kIOReturnSuccess
+        else { return nil }
+        var s = Array(buf.prefix(Int(len)))
+        if s.count > Int(DS_HID_UPDATE_STATUS_LEN) && s[0] == UInt8(DS_RID_UPDATE_STATUS) { s.removeFirst() }
+        guard s.count >= 10 else { return nil }
+        return (s[0], s[1], ds_get32(Array(s[2...])), ds_get32(Array(s[6...])))
+    }
+    let errors = ["ok", "not started", "chunk out of order", "image too big for the update slot", "flash write failed",
+                  "bad image", "firmware for another device", "bad command"]
+    func failed() -> Int32 {
+        if let s = status(), s.0 == UInt8(ascii: "X") {
+            return fail("device refused the update: \(s.1 < errors.count ? errors[Int(s.1)] : "error \(s.1)")")
+        }
+        return fail("the device stopped answering")
+    }
+
+    var payload = [UInt8](repeating: 0, count: Int(DS_HID_UPDATE_LEN))
+    ds_upd_begin(&payload, UInt32(image.count))
+    guard send(payload) else { return failed() }
+
+    let bytes = [UInt8](image)
+    let chunk = Int(DS_UPD_CHUNK)
+    var offset = 0
+    var lastPct = -1
+    let start = Date()
+    while offset < bytes.count {
+        let n = min(chunk, bytes.count - offset)
+        bytes.withUnsafeBufferPointer { ds_upd_data(&payload, UInt32(offset), $0.baseAddress! + offset, UInt16(n)) }
+        guard send(payload) else {
+            let r = failed()
+            ds_upd_command(&payload, UInt8(ascii: "A"))
+            _ = send(payload)
+            return r
+        }
+        offset += n
+        let pct = offset * 100 / bytes.count
+        if pct / 10 != lastPct / 10 { print("\(pct)% (\(offset) of \(bytes.count) bytes)"); lastPct = pct }
+    }
+    ds_upd_command(&payload, UInt8(ascii: "E"))
+    guard send(payload) else { return failed() }
+    guard let s = status() else { return fail("sent, but no status: check the device's log") }
+    switch s.0 {
+    case UInt8(ascii: "K"):
+        print(String(format: "done in %.1f s: the device is checking in and restarting into the new firmware", Date().timeIntervalSince(start)))
+        return 0
+    default:
+        return failed()
+    }
+}
+
 // ---- main ----------------------------------------------------------------------
 
+if let path = updatePath { exit(runUpdate(path)) }
 if bridgeSerial?.isEmpty == true { bridgeSerial = nil }
 log("deskstrate-host starting (topology \(topologyEnabled ? "on" : "off"), " +
     "serial bridge \(bridgeSerial ?? "not set"), HID bridge \(String(format: "%04x:%04x", DS_USB_VID, DS_PID_HOST)))")

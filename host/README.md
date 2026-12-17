@@ -147,6 +147,14 @@ LaunchAgent already has, or the only Espressif port plugged in; with none, only 
 bridge is used. To see what's plugged in: `host/mac/build/deskstrate-host --list-bridges`.
 No Local Network permission is needed any more.
 
+To flash a HID bridge over its cable (no BOOT button, no esptool):
+`host/mac/build/deskstrate-host --update firmware.bin`, with the bridge's
+`build/deskstrate-bridge.bin` (or the `.bin` from a release). It sends the image in
+UPDATE reports (`docs/usb-hid.md`), the bridge checks it is a valid bridge image, and it
+restarts into it; its usual rollback still applies. It runs beside the daemon. The bridge
+still pulls the latest GitHub release on its own, so any other build gets replaced at its
+next check (it installs whenever its version differs from the release).
+
 The keyboard's Fn+knob (while the keyboard is on the PC) changes the Mac's volume,
 and it follows the desk's sleep over DDC (above). `deskstrate-host --ddc-list` shows each external display's input and
 power over DDC; `--ddc standby` / `--ddc on` try it by hand. DDC on Apple Silicon uses the
