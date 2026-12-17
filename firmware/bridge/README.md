@@ -9,13 +9,15 @@ and from `kvm_proto` on UDP 18200 over Wi-Fi.
 
 - **USB:** TinyUSB on the S3's USB OTG port. One composite device, product "Deskstrate",
   serial number = the board's MAC, `bcdDevice` 0x0101 (hardware 01 = bridge, protocol 1):
-  - **Speaker:** USB Audio Class 1, 48 kHz 16-bit stereo, with volume and mute. macOS
-    shows it as an output called "Deskstrate". Its volume slider sets the bridge's gain.
+  - **Speaker:** USB Audio Class 1, 48 kHz 24-bit stereo, with volume and mute. macOS
+    shows it as an output called "Deskstrate". The bridge does not apply its volume: the
+    stream goes out at full resolution and the volume (dB) is reported separately.
   - **Consumer Control** (report 1): volume up/down and mute keys, so the Mac's own volume
     and HUD move.
   - **Vendor HID** (usage page 0xFF44): STATE, REQUEST, LOG, IDENTIFY and firmware update
     reports, all in `docs/usb-hid.md` and `components/ds_hid`.
-- **I2S out:** the Mac's sound, 48 kHz stereo, standard (Philips) I2S with 32-bit slots.
+- **I2S out:** the Mac's sound, 48 kHz 24-bit stereo, standard (Philips) I2S with 32-bit slots
+  (24-bit data MSB-first, low byte 0).
   The bridge is the **slave** (the speaker-side ESP drives the clocks): GPIO 4 BCLK,
   5 WS, 6 data out. With no clock it logs that once and drops the audio. For bench tests,
   menuconfig, Deskstrate bridge, "I2S master" makes it drive BCLK/WS (and MCLK on

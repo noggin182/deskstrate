@@ -21,7 +21,7 @@ namespace {
 
 const char *TAG = "audio";
 
-// 1 ms of audio: 48 frames of 16-bit stereo.
+// 1 ms of audio: 48 frames of 24-bit stereo, packed 3 bytes per sample as USB sends it.
 constexpr size_t kFrames = BRIDGE_SAMPLE_RATE / 1000;
 constexpr size_t kChunk = kFrames * BRIDGE_CHANNELS * BRIDGE_BYTES_PER_SAMPLE;
 // Start playing once the USB FIFO is half full, which is where the feedback keeps it.
@@ -39,11 +39,17 @@ struct Counters {
 };
 Counters counters;
 
-void add_peak(const int16_t *s, size_t n) {
+constexpr size_t kSamples = kFrames * BRIDGE_CHANNELS;
+
+// Unpacks 3-byte little-endian samples into 32-bit I2S slots, MSB-aligned (the low byte
+// stays 0), and tracks the peak in 24-bit units (full scale 8388607).
+void unpack(const uint8_t *in, int32_t *out, size_t n) {
     int32_t p = counters.peak.load(std::memory_order_relaxed);
-    for (size_t i = 0; i < n; i++) {
-        const int32_t v = s[i] < 0 ? -static_cast<int32_t>(s[i]) : s[i];
-        if (v > p) p = v;
+    for (size_t i = 0; i < n; i++, in += 3) {
+        const int32_t v = static_cast<int32_t>((uint32_t(in[0]) << 8) | (uint32_t(in[1]) << 16) | (uint32_t(in[2]) << 24));
+        out[i] = v;
+        const int32_t a = v < 0 ? -(v >> 8) : (v >> 8);
+        if (a > p) p = a;
     }
     counters.peak.store(p, std::memory_order_relaxed);
 }
@@ -54,7 +60,8 @@ void add_peak(const int16_t *s, size_t n) {
 // still filling up, or an underrun). With no I2S clock the loop paces itself by the
 // timer instead and drops the audio, so the host still sees a working speaker.
 void task(void *) {
-    static int16_t buf[kChunk / sizeof(int16_t)];
+    static uint8_t raw[kChunk];
+    static int32_t buf[kSamples];
     bool primed = false;
     bool clock_ok = true;
     uint32_t underruns = 0;
@@ -67,31 +74,26 @@ void task(void *) {
             if (!primed && tud_audio_available() >= kPrime) primed = true;
             if (!primed) counters.idle++;
             if (primed) {
-                got = tud_audio_read(buf, kChunk);
+                got = tud_audio_read(raw, kChunk);
                 if (got < kChunk) counters.shorts++;
                 if (got < kChunk && ++underruns % 100 == 1) {
                     ESP_LOGW(TAG, "USB audio ran short (%u so far)", (unsigned)underruns);
                 }
                 if (got == 0) primed = false;  // the stream stalled: fill up again first
-                add_peak(buf, got / sizeof(int16_t));
                 counters.frames += got / (BRIDGE_CHANNELS * BRIDGE_BYTES_PER_SAMPLE);
             }
         } else {
             primed = false;
         }
-        if (got < kChunk) memset(reinterpret_cast<uint8_t *>(buf) + got, 0, kChunk - got);
-
-        const uint32_t g = usb::gain_q16();
-        if (g != 65536) {
-            for (size_t i = 0; i < kChunk / sizeof(int16_t); i++) {
-                buf[i] = static_cast<int16_t>((static_cast<int32_t>(buf[i]) * static_cast<int32_t>(g)) >> 16);
-            }
-        }
+        if (got < kChunk) memset(raw + got, 0, kChunk - got);
+        // Raw stream out: the host's volume is not applied here (Matt, 17 Dec). It travels
+        // separately as dB and is applied downstream.
+        unpack(raw, buf, kSamples);
 
         size_t written = 0;
         // With the clock gone, only peek at the DMA (it frees space once the clock is back).
-        const esp_err_t err = i2s_channel_write(tx, buf, kChunk, &written, clock_ok ? pdMS_TO_TICKS(100) : 0);
-        const bool ok = err == ESP_OK && written == kChunk;
+        const esp_err_t err = i2s_channel_write(tx, buf, sizeof(buf), &written, clock_ok ? pdMS_TO_TICKS(100) : 0);
+        const bool ok = err == ESP_OK && written == sizeof(buf);
         if (ok) counters.played += kFrames;
         if (ok != clock_ok) {
             clock_ok = ok;
@@ -141,8 +143,8 @@ esp_err_t start() {
     i2s_std_config_t std_cfg = {};
     std_cfg.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(BRIDGE_SAMPLE_RATE);
     std_cfg.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
-    std_cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
-    std_cfg.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT;  // BCLK = 64 x fs
+    std_cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO);
+    std_cfg.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT;  // BCLK = 64 x fs, 24-bit data MSB-first
 #if CONFIG_DESKSTRATE_BRIDGE_I2S_MASTER
     std_cfg.gpio_cfg.mclk = pin(CONFIG_DESKSTRATE_BRIDGE_I2S_MCLK_GPIO);
 #else

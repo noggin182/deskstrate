@@ -27,7 +27,7 @@ enum { UAC_INPUT_TERMINAL = 1, UAC_FEATURE_UNIT = 2, UAC_OUTPUT_TERMINAL = 3 };
 enum { STR_LANG = 0, STR_MANUFACTURER, STR_PRODUCT, STR_SERIAL, STR_AUDIO, STR_COUNT };
 
 #define BRIDGE_SAMPLE_RATE      48000
-#define BRIDGE_BYTES_PER_SAMPLE 2
+#define BRIDGE_BYTES_PER_SAMPLE 3  // 24-bit PCM, packed
 #define BRIDGE_CHANNELS         2
 
 extern const tusb_desc_device_t bridge_desc_device;
