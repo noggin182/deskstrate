@@ -162,7 +162,10 @@ esp_err_t start() {
 #endif
     err = i2s_channel_enable(tx);
     if (err != ESP_OK) return err;
-    if (xTaskCreatePinnedToCore(task, "audio", 8192, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS) {
+    // Below the TinyUSB task (priority 5, also on core 1): it must run every 1 ms to take
+    // each isochronous packet, and a busier audio task above it starved it, losing ~60%
+    // of the stream and holding up HID reports. The DMA (8 ms) covers the short waits.
+    if (xTaskCreatePinnedToCore(task, "audio", 8192, nullptr, 4, nullptr, 1) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "I2S %s, %u Hz, BCLK %d WS %d DOUT %d", role == I2S_ROLE_MASTER ? "master" : "slave",
