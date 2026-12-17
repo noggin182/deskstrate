@@ -28,46 +28,25 @@ constexpr size_t kChunk = kFrames * BRIDGE_CHANNELS * BRIDGE_BYTES_PER_SAMPLE;
 constexpr uint16_t kPrime = CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ / 2;
 
 i2s_chan_handle_t tx = nullptr;
-std::atomic<uint32_t> task_loops{0};  // for loops(), read by the main task
 
 gpio_num_t pin(int n) { return n < 0 ? I2S_GPIO_UNUSED : static_cast<gpio_num_t>(n); }
 
-// Peak level of what the host sends, logged every few seconds while it streams, so the
-// USB side can be checked with nothing on the I2S pins.
-struct Meter {
-    int32_t peak[2] = {0, 0};
-    uint32_t frames = 0;  // from USB
-    uint32_t played = 0;  // taken by I2S
-    uint32_t shorts = 0;  // reads that came up short
-    uint32_t loops = 0;
-    uint32_t idle = 0;    // loops streaming but not reading (filling up first)
-    uint64_t fifo = 0;    // sum of the USB FIFO's fill (bytes) per loop
-    int64_t since = 0;
-
-    void add(const int16_t *s, size_t n) {
-        for (size_t i = 0; i < n; i++) {
-            const int32_t v = s[i] < 0 ? -static_cast<int32_t>(s[i]) : s[i];
-            if (v > peak[i & 1]) peak[i & 1] = v;
-        }
-        frames += n / BRIDGE_CHANNELS;
-    }
-    static float dbfs(int32_t p) { return p ? 20.0f * log10f(p / 32768.0f) : -99.0f; }
-    // Every 5 s while the host is attached, streaming or not (so a silent log means the
-    // task is stuck, not just idle).
-    void maybe_log(bool streaming) {
-        const int64_t now = esp_timer_get_time();
-        if (since == 0) since = now;
-        if (now - since < 5000000) return;
-        const float secs = (now - since) / 1e6f;
-        ESP_LOGI(TAG, "%s loops %.0f idle %.0f fifo %u", streaming ? "on" : "off", loops / secs, idle / secs,
-                 loops ? (unsigned)(fifo / loops) : 0u);
-        // Short enough for one LOG report with the "I (ms) audio: " prefix.
-        ESP_LOGI(TAG, "in %.0f i2s %.0f short %u pk %.0f/%.0f g %.0f", frames / secs, played / secs,
-                 (unsigned)shorts, dbfs(peak[0]), dbfs(peak[1]), 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
-        *this = Meter{};
-        since = now;
-    }
+// Stream counters for the bench, read by stats(). The audio task never logs from its
+// loop itself: one float log there stopped every later log on the bridge.
+struct Counters {
+    std::atomic<uint32_t> loops{0}, frames{0}, played{0}, shorts{0}, idle{0};
+    std::atomic<int32_t> peak{0};
 };
+Counters counters;
+
+void add_peak(const int16_t *s, size_t n) {
+    int32_t p = counters.peak.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < n; i++) {
+        const int32_t v = s[i] < 0 ? -static_cast<int32_t>(s[i]) : s[i];
+        if (v > p) p = v;
+    }
+    counters.peak.store(p, std::memory_order_relaxed);
+}
 
 // Moves 1 ms at a time from the USB FIFO to I2S. The I2S write blocks until the DMA has
 // room, so the I2S clock paces the loop, and so how fast the FIFO drains; the USB
@@ -79,30 +58,27 @@ void task(void *) {
     bool primed = false;
     bool clock_ok = true;
     uint32_t underruns = 0;
-    Meter meter;
     int64_t next = esp_timer_get_time();
     for (;;) {
         const bool streaming = usb::mounted() && usb::streaming();
         size_t got = 0;
-        meter.loops++;
-        task_loops++;
+        counters.loops++;
         if (streaming) {
-            meter.fifo += tud_audio_available();
             if (!primed && tud_audio_available() >= kPrime) primed = true;
-            if (!primed) meter.idle++;
+            if (!primed) counters.idle++;
             if (primed) {
                 got = tud_audio_read(buf, kChunk);
-                if (got < kChunk) meter.shorts++;
+                if (got < kChunk) counters.shorts++;
                 if (got < kChunk && ++underruns % 100 == 1) {
                     ESP_LOGW(TAG, "USB audio ran short (%u so far)", (unsigned)underruns);
                 }
                 if (got == 0) primed = false;  // the stream stalled: fill up again first
-                meter.add(buf, got / sizeof(int16_t));
+                add_peak(buf, got / sizeof(int16_t));
+                counters.frames += got / (BRIDGE_CHANNELS * BRIDGE_BYTES_PER_SAMPLE);
             }
         } else {
             primed = false;
         }
-        meter.maybe_log(streaming);
         if (got < kChunk) memset(reinterpret_cast<uint8_t *>(buf) + got, 0, kChunk - got);
 
         const uint32_t g = usb::gain_q16();
@@ -116,7 +92,7 @@ void task(void *) {
         // With the clock gone, only peek at the DMA (it frees space once the clock is back).
         const esp_err_t err = i2s_channel_write(tx, buf, kChunk, &written, clock_ok ? pdMS_TO_TICKS(100) : 0);
         const bool ok = err == ESP_OK && written == kChunk;
-        if (ok) meter.played += kFrames;
+        if (ok) counters.played += kFrames;
         if (ok != clock_ok) {
             clock_ok = ok;
             if (ok) {
@@ -138,7 +114,16 @@ void task(void *) {
 
 }  // namespace
 
-uint32_t loops() { return task_loops; }
+Stats stats() {
+    Stats st;
+    st.loops = counters.loops.exchange(0);
+    st.frames = counters.frames.exchange(0);
+    st.played = counters.played.exchange(0);
+    st.shorts = counters.shorts.exchange(0);
+    st.idle = counters.idle.exchange(0);
+    st.peak = counters.peak.exchange(0);
+    return st;
+}
 
 esp_err_t start() {
 #if CONFIG_DESKSTRATE_BRIDGE_I2S_MASTER

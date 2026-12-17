@@ -18,10 +18,12 @@ namespace audio {
 // Starts I2S and the task that moves audio from USB to I2S.
 esp_err_t start();
 
-// How many times the audio task has gone round its loop (a health check).
-uint32_t loops();
-
-// How many times the audio task has gone round its loop (a health check).
-uint32_t loops();
+// Bench counters since the last call: audio task loops, frames read from USB, frames
+// taken by I2S, reads that came up short, loops spent filling up, and the peak sample.
+struct Stats {
+    uint32_t loops, frames, played, shorts, idle;
+    int32_t peak;
+};
+Stats stats();
 
 }  // namespace audio
