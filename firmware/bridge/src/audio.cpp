@@ -36,6 +36,10 @@ struct Meter {
     int32_t peak[2] = {0, 0};
     uint32_t frames = 0;  // from USB
     uint32_t played = 0;  // taken by I2S
+    uint32_t shorts = 0;  // reads that came up short
+    uint32_t loops = 0;
+    uint32_t idle = 0;    // loops streaming but not reading (filling up first)
+    uint64_t fifo = 0;    // sum of the USB FIFO's fill (bytes) per loop
     int64_t since = 0;
 
     void add(const int16_t *s, size_t n) {
@@ -51,8 +55,11 @@ struct Meter {
         if (!streaming) { *this = Meter{}; since = now; return; }
         if (now - since < 5000000) return;
         const float secs = (now - since) / 1e6f;
-        ESP_LOGI(TAG, "in %.0f/s, I2S %.0f/s, peak %.0f/%.0f dB, gain %.0f dB", frames / secs, played / secs,
-                 dbfs(peak[0]), dbfs(peak[1]), 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
+        ESP_LOGI(TAG, "loops %.0f idle %.0f fifo %u", loops / secs, idle / secs,
+                 loops ? (unsigned)(fifo / loops) : 0u);
+        // Short enough for one LOG report with the "I (ms) audio: " prefix.
+        ESP_LOGI(TAG, "in %.0f i2s %.0f short %u pk %.0f/%.0f g %.0f", frames / secs, played / secs,
+                 (unsigned)shorts, dbfs(peak[0]), dbfs(peak[1]), 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
         *this = Meter{};
         since = now;
     }
@@ -74,9 +81,13 @@ void task(void *) {
         const bool streaming = usb::mounted() && usb::streaming();
         size_t got = 0;
         if (streaming) {
+            meter.loops++;
+            meter.fifo += tud_audio_available();
             if (!primed && tud_audio_available() >= kPrime) primed = true;
+            if (!primed) meter.idle++;
             if (primed) {
                 got = tud_audio_read(buf, kChunk);
+                if (got < kChunk) meter.shorts++;
                 if (got < kChunk && ++underruns % 100 == 1) {
                     ESP_LOGW(TAG, "USB audio ran short (%u so far)", (unsigned)underruns);
                 }
@@ -111,11 +122,13 @@ void task(void *) {
             }
         }
         if (!clock_ok) {
-            // 1 ms per loop by the timer; sleep a tick whenever more than one is banked.
+            // 1 ms per loop by the timer. Sleep whenever ahead (a tick is 10 ms, so each
+            // wake catches up ~10 loops in a row): never spin, which would starve the USB
+            // and log tasks on this core.
             next += 1000;
-            const int64_t ahead = next - esp_timer_get_time();
-            if (ahead > 1000 * portTICK_PERIOD_MS) vTaskDelay(1);
-            if (ahead < -100000) next = esp_timer_get_time();  // don't try to catch up after a stall
+            const int64_t now = esp_timer_get_time();
+            if (next < now - 100000) next = now;  // don't try to catch up after a stall
+            while (next > esp_timer_get_time()) vTaskDelay(1);
         }
     }
 }
