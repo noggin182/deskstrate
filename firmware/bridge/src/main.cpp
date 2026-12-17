@@ -4,8 +4,6 @@
 // reports (udp.h, usb.h), and plays the Mac's sound out over I2S (audio.h). The Mac is on a
 // work VPN that keeps it from sending to the LAN, so it never needs the network itself.
 // Updates itself from GitHub releases like the other boards (ota_pull).
-#include <cstdio>
-
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
@@ -14,7 +12,6 @@
 #include "ota_pull.h"
 #include "sdkconfig.h"
 #include "status_led.h"
-#include "tusb.h"
 #include "udp.h"
 #include "usb.h"
 #include "wifi_sta.h"
@@ -56,25 +53,19 @@ extern "C" void app_main(void) {
     ota_pull::confirm_boot(err == ESP_OK);
     status_led::set_ready();
 
-    // Bench check, for as long as the stream meter is being debugged: whether audio started,
-    // and that its task is running (the boot lines are lost before the host reads them).
+    // While audio flows, a stream summary every 5 s (integers only: a float log from the
+    // audio task once stopped every later log): loops, frames in, frames played on I2S,
+    // short reads, filling-up loops, peak (24-bit units), dropped vendor reports.
     for (int i = 1;; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
         udp::report_level();
-        if (i % 50 == 0) {  // every 5 s, integers only
+        if (i % 50 == 0) {
             const audio::Stats st = audio::stats();
-            char line[96];
-            const int n = snprintf(line, sizeof line, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u",
-                                   audio_err == ESP_OK ? "" : "NO AUDIO ", (unsigned)st.loops / 5,
-                                   (unsigned)st.frames / 5, (unsigned)st.played / 5, (unsigned)st.shorts,
-                                   (unsigned)st.idle, (int)st.peak, (unsigned)usb::dropped());
-            ESP_LOGI(TAG, "%s", line);
-            if (n > 0) udp::bench_line(line, n < (int)sizeof line ? n : sizeof line - 1);
-            const usb::LogStats ls = usb::log_stats();
-            const int m = snprintf(line, sizeof line, "log calls%u queued%u refused%u sent%u mounted%d stream%d fifo%u",
-                                   (unsigned)ls.calls, (unsigned)ls.queued, (unsigned)ls.refused, (unsigned)ls.sent,
-                                   (int)usb::mounted(), (int)usb::streaming(), (unsigned)tud_audio_available());
-            if (m > 0) udp::bench_line(line, m < (int)sizeof line ? m : sizeof line - 1);
+            if (audio_err != ESP_OK || st.frames || st.shorts) {
+                ESP_LOGI(TAG, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u", audio_err == ESP_OK ? "" : "NO AUDIO ",
+                         (unsigned)st.loops / 5, (unsigned)st.frames / 5, (unsigned)st.played / 5,
+                         (unsigned)st.shorts, (unsigned)st.idle, (int)st.peak, (unsigned)usb::dropped());
+            }
         }
     }
 }

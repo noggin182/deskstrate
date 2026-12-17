@@ -67,9 +67,6 @@ QueueHandle_t key_queue = nullptr;
 QueueHandle_t vendor_queue = nullptr;
 SemaphoreHandle_t queued = nullptr;  // counts reports in both queues
 uint32_t dropped_reports = 0;        // vendor reports nobody read
-// Bench counters for the LOG path: lines seen by log_vprintf, LOG reports queued, refused
-// by the queue, and taken by the endpoint (sent).
-std::atomic<uint32_t> log_calls{0}, log_queued{0}, log_refused{0}, log_sent{0};
 uint8_t last_state[DS_HID_STATE_LEN] = {'-', '-', '-', '-', DS_VOL_UNKNOWN, DS_VOL_UNKNOWN};
 
 bool queue_report(uint8_t instance, uint8_t id, const void *data, size_t len) {
@@ -108,12 +105,7 @@ void sender(void *) {
             while (tud_mounted() && !send_report(r, 1000)) {
             }
         } else if (xQueueReceive(vendor_queue, &r, 0) == pdTRUE) {
-            if (!tud_mounted()) continue;
-            if (!send_report(r, 20)) {
-                dropped_reports++;
-            } else if (r.id == DS_RID_LOG) {
-                log_sent++;
-            }
+            if (tud_mounted() && !send_report(r, 20)) dropped_reports++;
         }
     }
 }
@@ -126,7 +118,6 @@ size_t log_len = 0;
 portMUX_TYPE log_mux = portMUX_INITIALIZER_UNLOCKED;
 
 int log_vprintf(const char *fmt, va_list ap) {
-    log_calls++;
     va_list copy;
     va_copy(copy, ap);
     const int n = uart_vprintf ? uart_vprintf(fmt, ap) : 0;
@@ -142,14 +133,13 @@ int log_vprintf(const char *fmt, va_list ap) {
     // Always the full 63 bytes, zero-padded: Windows drops a shorter report, so every
     // line under 63 characters (and the tail of every longer one) went missing there.
     char lines[4][DS_HID_LOG_LEN] = {};
-    size_t lens[4];
     int count = 0;
     for (size_t i = 0; i < len; i++) {
         const char c = buf[i];
         if (c == '\n' || c == '\r' || log_len == DS_HID_LOG_LEN) {
             if (log_len && count < 4) {
                 memcpy(lines[count], log_line, log_len);
-                lens[count++] = log_len;
+                count++;
             }
             log_len = 0;
             if (c == '\n' || c == '\r') continue;
@@ -157,13 +147,7 @@ int log_vprintf(const char *fmt, va_list ap) {
         log_line[log_len++] = c;
     }
     taskEXIT_CRITICAL(&log_mux);
-    for (int i = 0; i < count; i++) {
-        if (queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], DS_HID_LOG_LEN)) {
-            log_queued++;
-        } else {
-            log_refused++;
-        }
-    }
+    for (int i = 0; i < count; i++) queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], DS_HID_LOG_LEN);
     return n;
 }
 
@@ -224,8 +208,6 @@ void press_key(uint16_t usage) {
 bool mounted() { return tud_mounted(); }
 
 uint32_t dropped() { return dropped_reports; }
-
-LogStats log_stats() { return {log_calls.load(), log_queued.load(), log_refused.load(), log_sent.load()}; }
 
 Level level() {
     Level l;

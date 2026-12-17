@@ -50,8 +50,4 @@ bool streaming();
 // Vendor reports (LOG, STATE) dropped because nobody read them.
 uint32_t dropped();
 
-// Bench: the LOG path's counters since boot (see usb.cpp).
-struct LogStats { uint32_t calls, queued, refused, sent; };
-LogStats log_stats();
-
 }  // namespace usb
