@@ -5,9 +5,9 @@ name: "Host daemons: Windows, Mac"
 
 on:
   push:
-    paths: [host/**, components/kvm_proto/**, components/kvm_controls/**, .github/workflows/host.yml]
+    paths: [host/**, components/kvm_proto/**, components/kvm_controls/**, components/ds_hid/**, components/usb_ids/**, .github/workflows/host.yml]
   pull_request:
-    paths: [host/**, components/kvm_proto/**, components/kvm_controls/**, .github/workflows/host.yml]
+    paths: [host/**, components/kvm_proto/**, components/kvm_controls/**, components/ds_hid/**, components/usb_ids/**, .github/workflows/host.yml]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -I components/kvm_proto/include -I host/common \
             host/common/test_host_policy.cpp -o test_host_policy
           ./test_host_policy
+      - name: Test ds_hid.h (the HID bridge's reports)
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -I components/kvm_proto/include -I components/ds_hid/include \
+            components/ds_hid/test/test_ds_hid.cpp -o test_ds_hid
+          ./test_ds_hid
       - name: Test via_backup.h (keyboard VIA backups)
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -I host/common host/common/test_via_backup.cpp -o test_via_backup

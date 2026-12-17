@@ -1,7 +1,7 @@
 # Host daemons
 
 A small program on each host that follows the core's `STATE` broadcasts
-(`components/kvm_proto`, UDP 18200; the Mac hears them through its serial bridge)
+(`components/kvm_proto`, UDP 18200; the Mac hears them through its bridge)
 and does what only the host can do:
 
 | Situation (from `STATE`) | What the host does |
@@ -119,26 +119,41 @@ Log: `~/Library/Logs/Deskstrate/host.log`. The Dells are found by EDID serial
 pass `--left-serial` / `--right-serial` (add them to `ProgramArguments` in
 `com.deskstrate.host.plist`).
 
-### The serial bridge (docked / undocked)
+### The bridge (docked / undocked)
 
 The Mac is on a work VPN that lets LAN broadcasts in but nothing out, so the daemon
-never touches the network. It talks `kvm_proto` through the serial bridge on the dock
-(`firmware/bridge`), one message per line, and the bridge passes the lines to and from
-UDP 18200. The bridge's USB port being there is how the daemon knows it's docked:
+never touches the network. It talks to the core through the bridge on the dock
+(`firmware/bridge`), which passes messages to and from UDP 18200. The bridge being
+plugged in is how the daemon knows it's docked. It understands two kinds of bridge:
 
-- **Docked:** it opens the port, asks for a `STATE`, follows the rules above, reports
-  the Mac's volume and mute (CoreAudio listeners on the default output), and copies the
-  bridge's own logs (lines starting `# `) into host.log as `bridge: ...`.
-- **Undocked** (or the bridge unplugged): it closes the port and does nothing at all:
-  no socket, no timers, no audio listeners. Nothing is sent on the office network.
+- **HID bridge** (current bridge firmware): the "Deskstrate" USB device (`1209:0001`,
+  `docs/usb-ids.md`). The daemon opens its vendor HID interface and swaps STATE, REQUEST
+  and LOG reports with it (`docs/usb-hid.md`). Any such device is used: no serial number
+  to pin, no driver, no permission prompt. The bridge turns the keyboard's volume steps
+  into media keys itself, so the daemon doesn't see them.
+- **Serial bridge** (older bridge firmware): `kvm_proto` one message per line on the
+  board's USB Serial/JTAG port.
 
-It only opens the bridge whose USB serial number (the board's MAC) it was installed
-with; any other ESP plugged in is logged and ignored. `make install` finds that number
-in this order: `BRIDGE_SERIAL=...` on the command line, the one the installed
-LaunchAgent already has, or the only Espressif port plugged in. So install once with the
-bridge plugged in, and later installs work undocked too. To see what's plugged in:
-`host/mac/build/deskstrate-host --list-bridges`. No Local Network permission is needed
-any more.
+- **Docked:** it asks for a `STATE`, follows the rules above, reports the Mac's volume
+  and mute (CoreAudio listeners on the default output), and copies the bridge's own logs
+  into host.log as `bridge: ...`.
+- **Undocked** (or the bridge unplugged): it does nothing at all: no socket, no timers,
+  no audio listeners. Nothing is sent on the office network.
+
+It only opens the serial bridge whose USB serial number (the board's MAC) it was
+installed with; any other ESP plugged in is logged and ignored. `make install` finds that
+number in this order: `BRIDGE_SERIAL=...` on the command line, the one the installed
+LaunchAgent already has, or the only Espressif port plugged in; with none, only the HID
+bridge is used. To see what's plugged in: `host/mac/build/deskstrate-host --list-bridges`.
+No Local Network permission is needed any more.
+
+To flash a HID bridge over its cable (no BOOT button, no esptool):
+`host/mac/build/deskstrate-host --update firmware.bin`, with the bridge's
+`firmware/bridge/build/deskstrate_bridge.bin` (or `deskstrate_bridge.bin` from a release). It sends the image in
+UPDATE reports (`docs/usb-hid.md`), the bridge checks it is a valid bridge image, and it
+restarts into it; its usual rollback still applies. It runs beside the daemon. The bridge
+still pulls the latest GitHub release on its own, so any other build gets replaced at its
+next check (it installs whenever its version differs from the release).
 
 The keyboard's Fn+knob (while the keyboard is on the PC) changes the Mac's volume,
 and it follows the desk's sleep over DDC (above). `deskstrate-host --ddc-list` shows each external display's input and

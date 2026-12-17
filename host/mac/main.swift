@@ -2,11 +2,16 @@
 // (it changes the display layout and wakes the displays, which need the GUI session).
 //
 // The Mac is on a work VPN that won't let it send to the LAN, so it never opens a socket:
-// it talks kvm_proto through the serial bridge on its dock (firmware/bridge), one message
-// per line, and the bridge passes the lines to and from UDP KVM_PORT. The bridge's port
-// being there is how this daemon knows the Mac is docked. Undocked it does nothing at all:
-// no port, no timers, no audio listeners. The bridge is found by its USB serial number
-// (--bridge-serial, set by make install); any other ESP plugged in is ignored.
+// it talks to the core through the bridge on its dock (firmware/bridge), which passes
+// messages to and from UDP KVM_PORT. Two kinds of bridge:
+//   - HID (current bridge firmware): the "Deskstrate" USB device (usb_ids.h DS_PID_HOST),
+//     STATE / REQUEST / LOG reports on its vendor HID interface (ds_hid.h,
+//     docs/usb-hid.md). Any such device is used; no serial number to pin.
+//   - serial (older bridge firmware): kvm_proto, one message per line, on the bridge's
+//     USB Serial/JTAG port, found by its USB serial number (--bridge-serial, set by make
+//     install); any other ESP plugged in is ignored.
+// The bridge being there is how this daemon knows the Mac is docked. Undocked it does
+// nothing at all: no port, no timers, no audio listeners.
 //
 // Docked, it follows the core's STATE through host/common/host_policy.h: extend or mirror
 // the two Dells, wake the displays when a monitor comes back to the Mac or the keyboard
@@ -15,7 +20,9 @@
 // (the keyboard's Fn+knob while the keyboard is on the PC). It reports the Mac's own
 // volume and mute to the core ("KR ---- --- 42%", host/common/level_report.h) for the
 // deck's VOLUME card, and otherwise only sends an empty REQUEST, to get a STATE.
-// Lines from the bridge that start with "# " are its own logs, copied into this log.
+// The bridge's own logs (LOG reports, or serial lines starting "# ") are copied into this log.
+// The HID bridge handles the keyboard's KV volume steps itself (Consumer Control keys), so
+// only the serial bridge passes them here.
 //
 // Mirroring as in the VERIFIED test (PROJECT_KNOWLEDGE.md §3): CGConfigureDisplayMirrorOfDisplay
 // mirrors the hidden Dell onto the visible one; it fails (CGError 1014) while the displays
@@ -34,6 +41,7 @@ import CoreAudio
 import CoreGraphics
 import Foundation
 import IOKit
+import IOKit.hid
 import IOKit.pwr_mgt
 import IOKit.serial
 
@@ -160,6 +168,7 @@ func espPorts() -> [EspPort] {
 
 var topologyEnabled = true
 var bridgeSerial: String?
+var updatePath: String?
 var serials: [UInt8: UInt32] = [UInt8(KVM_MON_LEFT.rawValue): 810562882, UInt8(KVM_MON_RIGHT.rawValue): 810959170]
 
 func log(_ message: String) {
@@ -182,6 +191,9 @@ do {
         switch arg {
         case "--no-topology": topologyEnabled = false
         case "--bridge-serial": bridgeSerial = args.next()
+        case "--update":  // --update <firmware.bin>: flash a docked HID bridge
+            guard let path = args.next() else { FileHandle.standardError.write("--update <firmware.bin>\n".data(using: .utf8)!); exit(2) }
+            updatePath = path
         case "--list-bridges":
             for p in espPorts() { print("\(p.serial) \(p.path)") }
             exit(0)
@@ -292,6 +304,16 @@ var displaysOn = true
 /// Sends one message through the bridge (the bridge broadcasts it on the LAN). Dropped
 /// while undocked, or if the bridge isn't keeping up.
 func sendToCore(_ message: kvm_msg_t) {
+    if let dev = hidBridge {
+        guard message.type == UInt8(KVM_REQUEST.rawValue) else { return }  // all a host ever sends
+        var m = message
+        var report = [UInt8](repeating: 0, count: 1 + Int(DS_HID_STATE_LEN))
+        report[0] = UInt8(DS_RID_REQUEST)
+        report.withUnsafeMutableBufferPointer { ds_hid_from_msg(&m, $0.baseAddress! + 1) }
+        let r = IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, CFIndex(DS_RID_REQUEST), report, report.count)
+        if r != kIOReturnSuccess { log("bridge: REQUEST not sent (0x\(String(UInt32(bitPattern: r), radix: 16)))") }
+        return
+    }
     guard bridgeFd >= 0 else { return }
     var m = message
     var raw = [UInt8](repeating: 0, count: 16)  // >= KVM_MAX_LEN
@@ -425,7 +447,7 @@ func nowMs() -> UInt64 { DispatchTime.now().uptimeNanoseconds / 1_000_000 + 1 } 
 
 /// Sends a report if level_report.h says one is due. state: the STATE just received, if any.
 func checkLevel(_ state: UnsafePointer<kvm_msg_t>?) {
-    guard bridgeFd >= 0 else { return }
+    guard docked else { return }
     let now = nowMs()
     guard mac_level_due(&level, now, state) != 0 else { return }
     sendToCore(level_report_msg(&level, Int32(KVM_LEVEL_MAC.rawValue)))
@@ -526,7 +548,9 @@ func onDisplaysChanged(on: Bool) {
 
 // ---- the bridge: docked / undocked ------------------------------------------------
 
-var bridgeFd: Int32 = -1
+var bridgeFd: Int32 = -1     // the serial bridge's port, -1 if none
+var hidBridge: IOHIDDevice?  // the HID bridge, if docked to one
+var docked: Bool { bridgeFd >= 0 || hidBridge != nil }
 var bridgeReader: DispatchSourceRead?
 var lineBuf: [UInt8] = []
 var dockedTimer: DispatchSourceTimer?
@@ -536,7 +560,7 @@ var ticks = 0
 /// together on close, which the S3's USB Serial/JTAG ignores (only RTS without DTR resets
 /// it), so opening the port doesn't reset the bridge. They are left alone after that.
 func openBridge(_ port: EspPort, retry: Bool = true) {
-    guard bridgeFd < 0 else { return }
+    guard !docked else { log("ignoring serial bridge \(port.serial): already docked"); return }
     let fd = open(port.path, O_RDWR | O_NOCTTY | O_NONBLOCK)
     guard fd >= 0 else {
         log("bridge: can't open \(port.path): \(String(cString: strerror(errno)))")
@@ -643,12 +667,180 @@ func portsAdded(_ iter: io_iterator_t) {
     }
 }
 
+// ---- the HID bridge -----------------------------------------------------------------
+
+let hidReportBuf = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
+
+/// One input report from the HID bridge. macOS hands it over with the report ID first.
+func onHidReport(_ id: UInt32, _ report: UnsafeMutablePointer<UInt8>, _ length: Int) {
+    var p = UnsafePointer(report)
+    var n = length
+    if n > 0 && UInt32(p[0]) == id { p += 1; n -= 1 }
+    switch Int(id) {
+    case Int(DS_RID_STATE):
+        var msg = kvm_msg_t()
+        guard ds_hid_to_msg(p, Int32(n), UInt8(KVM_STATE.rawValue), &msg) != 0 else {
+            log("bridge: bad STATE report"); return
+        }
+        onState([msg.b.0, msg.b.1, msg.b.2, msg.b.3])
+        checkLevel(&msg)
+    case Int(DS_RID_LOG):
+        let bytes = UnsafeBufferPointer(start: p, count: n)
+        let text = bytes.prefix { $0 != 0 }
+        if !text.isEmpty { log("bridge: \(String(decoding: text, as: UTF8.self))") }
+    default:
+        break
+    }
+}
+
+/// The IDENTIFY feature report, for the log: "hw 1, protocol 1, build-260.1".
+func identify(_ dev: IOHIDDevice) -> String {
+    var buf = [UInt8](repeating: 0, count: 1 + Int(DS_HID_IDENTIFY_LEN))
+    var len = CFIndex(buf.count)
+    guard IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(DS_RID_IDENTIFY), &buf, &len) == kIOReturnSuccess else {
+        return "no IDENTIFY"
+    }
+    var id = Array(buf.prefix(Int(len)))
+    if id.count > Int(DS_HID_IDENTIFY_LEN) && id[0] == UInt8(DS_RID_IDENTIFY) { id.removeFirst() }
+    guard id.count >= 2 else { return "short IDENTIFY" }
+    let build = String(decoding: id.dropFirst(2).prefix { $0 != 0 }, as: UTF8.self)
+    return "hw \(id[0]), protocol \(id[1]), \(build)"
+}
+
+func hidProperty(_ dev: IOHIDDevice, _ key: String) -> String {
+    (IOHIDDeviceGetProperty(dev, key as CFString)).map { "\($0)" } ?? "?"
+}
+
+func hidAdded(_ dev: IOHIDDevice) {
+    let sn = hidProperty(dev, kIOHIDSerialNumberKey)
+    guard !docked else { log("ignoring HID bridge \(sn): already docked"); return }
+    let r = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone))
+    guard r == kIOReturnSuccess else {
+        log("bridge: can't open HID bridge \(sn) (0x\(String(UInt32(bitPattern: r), radix: 16)))"); return
+    }
+    IOHIDDeviceRegisterInputReportCallback(dev, hidReportBuf, 64, { _, _, _, _, id, report, length in
+        onHidReport(id, report, length)
+    }, nil)
+    hidBridge = dev
+    log("docked: HID bridge \(sn) (\(identify(dev)))")
+    onDocked()
+}
+
+func hidRemoved(_ dev: IOHIDDevice) {
+    guard let cur = hidBridge, CFEqual(cur, dev) else { return }
+    hidBridge = nil
+    log("undocked: HID bridge gone; idle until the bridge is back")
+    onUndocked()
+}
+
+/// Watches for the HID bridge: the vendor interface of any Deskstrate host device.
+func startHid() {
+    let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    let match: [String: Any] = [
+        kIOHIDVendorIDKey: Int(DS_USB_VID),
+        kIOHIDProductIDKey: Int(DS_PID_HOST),
+        kIOHIDPrimaryUsagePageKey: Int(DS_HID_USAGE_PAGE),
+        kIOHIDPrimaryUsageKey: Int(DS_HID_USAGE),
+    ]
+    IOHIDManagerSetDeviceMatching(mgr, match as CFDictionary)
+    IOHIDManagerRegisterDeviceMatchingCallback(mgr, { _, _, _, dev in hidAdded(dev) }, nil)
+    IOHIDManagerRegisterDeviceRemovalCallback(mgr, { _, _, _, dev in hidRemoved(dev) }, nil)
+    IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+    let r = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+    if r != kIOReturnSuccess { log("IOHIDManager open failed (0x\(String(UInt32(bitPattern: r), radix: 16)))") }
+    hidManager = mgr
+}
+var hidManager: IOHIDManager?
+
+// ---- firmware update over HID (--update) ---------------------------------------
+
+/// `deskstrate-host --update <firmware.bin>`: sends an image to a docked HID bridge in
+/// UPDATE reports and waits for it to check the image and restart. Runs on its own,
+/// beside the daemon (both can have the device open).
+func runUpdate(_ path: String) -> Int32 {
+    func fail(_ s: String) -> Int32 { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); return 1 }
+    guard let image = FileManager.default.contents(atPath: path), !image.isEmpty else { return fail("can't read \(path)") }
+
+    let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    IOHIDManagerSetDeviceMatching(mgr, [
+        kIOHIDVendorIDKey: Int(DS_USB_VID),
+        kIOHIDProductIDKey: Int(DS_PID_HOST),
+        kIOHIDPrimaryUsagePageKey: Int(DS_HID_USAGE_PAGE),
+        kIOHIDPrimaryUsageKey: Int(DS_HID_USAGE),
+    ] as CFDictionary)
+    IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+    let devs = (IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice>).map(Array.init) ?? []
+    guard devs.count == 1, let dev = devs.first else {
+        return fail(devs.isEmpty ? "no Deskstrate HID device found" : "\(devs.count) Deskstrate devices found: unplug all but one")
+    }
+    guard IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { return fail("can't open the device") }
+    print("device \(hidProperty(dev, kIOHIDSerialNumberKey)) (\(identify(dev)))")
+
+    func send(_ payload: [UInt8]) -> Bool {
+        let report = [UInt8(DS_RID_UPDATE)] + payload
+        return IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, CFIndex(DS_RID_UPDATE), report, report.count) == kIOReturnSuccess
+    }
+    /// (state, error, received, size), or nil if it can't be read.
+    func status() -> (UInt8, UInt8, UInt32, UInt32)? {
+        var buf = [UInt8](repeating: 0, count: 1 + Int(DS_HID_UPDATE_STATUS_LEN))
+        var len = CFIndex(buf.count)
+        guard IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(DS_RID_UPDATE_STATUS), &buf, &len) == kIOReturnSuccess
+        else { return nil }
+        var s = Array(buf.prefix(Int(len)))
+        if s.count > Int(DS_HID_UPDATE_STATUS_LEN) && s[0] == UInt8(DS_RID_UPDATE_STATUS) { s.removeFirst() }
+        guard s.count >= 10 else { return nil }
+        return (s[0], s[1], ds_get32(Array(s[2...])), ds_get32(Array(s[6...])))
+    }
+    let errors = ["ok", "not started", "chunk out of order", "image too big for the update slot", "flash write failed",
+                  "bad image", "firmware for another device", "bad command"]
+    func failed() -> Int32 {
+        if let s = status(), s.0 == UInt8(ascii: "X") {
+            return fail("device refused the update: \(s.1 < errors.count ? errors[Int(s.1)] : "error \(s.1)")")
+        }
+        return fail("the device stopped answering")
+    }
+
+    var payload = [UInt8](repeating: 0, count: Int(DS_HID_UPDATE_LEN))
+    ds_upd_begin(&payload, UInt32(image.count))
+    guard send(payload) else { return failed() }
+
+    let bytes = [UInt8](image)
+    let chunk = Int(DS_UPD_CHUNK)
+    var offset = 0
+    var lastPct = -1
+    let start = Date()
+    while offset < bytes.count {
+        let n = min(chunk, bytes.count - offset)
+        bytes.withUnsafeBufferPointer { ds_upd_data(&payload, UInt32(offset), $0.baseAddress! + offset, UInt16(n)) }
+        guard send(payload) else {
+            let r = failed()
+            ds_upd_command(&payload, UInt8(ascii: "A"))
+            _ = send(payload)
+            return r
+        }
+        offset += n
+        let pct = offset * 100 / bytes.count
+        if pct / 10 != lastPct / 10 { print("\(pct)% (\(offset) of \(bytes.count) bytes)"); lastPct = pct }
+    }
+    ds_upd_command(&payload, UInt8(ascii: "E"))
+    guard send(payload) else { return failed() }
+    guard let s = status() else { return fail("sent, but no status: check the device's log") }
+    switch s.0 {
+    case UInt8(ascii: "K"):
+        print(String(format: "done in %.1f s: the device is checking in and restarting into the new firmware", Date().timeIntervalSince(start)))
+        return 0
+    default:
+        return failed()
+    }
+}
+
 // ---- main ----------------------------------------------------------------------
 
-log("deskstrate-host starting (topology \(topologyEnabled ? "on" : "off"), bridge \(bridgeSerial ?? "not set"))")
-if bridgeSerial == nil {
-    log("no --bridge-serial: run make install with the bridge plugged in. Staying idle.")
-}
+if let path = updatePath { exit(runUpdate(path)) }
+if bridgeSerial?.isEmpty == true { bridgeSerial = nil }
+log("deskstrate-host starting (topology \(topologyEnabled ? "on" : "off"), " +
+    "serial bridge \(bridgeSerial ?? "not set"), HID bridge \(String(format: "%04x:%04x", DS_USB_VID, DS_PID_HOST)))")
+startHid()
 for (mon, d) in dells().sorted(by: { $0.key < $1.key }) {
     log("monitor \(mon) is display \(d) (serial \(CGDisplaySerialNumber(d)))")
 }
@@ -675,7 +867,7 @@ ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .
 }
 ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
     log("system: woke")
-    guard bridgeFd >= 0 else { return }
+    guard docked else { return }
     lastState = nil
     askForState()
 }

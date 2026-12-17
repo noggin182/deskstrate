@@ -1,5 +1,8 @@
-/* C++ side of the Mac daemon (Swift C++ interop): the wire format and the shared host policy. */
+/* C++ side of the Mac daemon (Swift C++ interop): the wire format, the HID bridge's reports,
+ * the USB IDs and the shared host policy. */
 #include "kvm_proto.h"
+#include "ds_hid.h"
+#include "usb_ids.h"
 #include "host_policy.h"
 #include "level_report.h"
 

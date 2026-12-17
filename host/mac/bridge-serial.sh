@@ -3,7 +3,8 @@
 # LaunchAgent's --bridge-serial. In order:
 #   1. $BRIDGE_SERIAL, if set (make install BRIDGE_SERIAL=D4:05:92:4B:67:D0);
 #   2. the one the installed LaunchAgent already has, so a reinstall works undocked;
-#   3. the only Espressif USB serial port plugged in (deskstrate-host --list-bridges).
+#   3. the only Espressif USB serial port plugged in (deskstrate-host --list-bridges);
+#   4. none (prints an empty line): fine for the HID bridge, which needs no pinning.
 #   bridge-serial.sh <deskstrate-host binary> <installed LaunchAgent plist>
 set -e
 bin=$1
@@ -26,7 +27,9 @@ if [ "$count" = 1 ]; then
     exit 0
 fi
 if [ "$count" = 0 ]; then
-    echo "bridge-serial.sh: no bridge plugged in. Plug it in, or: make install BRIDGE_SERIAL=<its MAC>" >&2
+    echo "bridge-serial.sh: no serial bridge plugged in; the daemon will use the HID bridge only." >&2
+    echo ""
+    exit 0
 else
     echo "bridge-serial.sh: more than one ESP plugged in; pick one with make install BRIDGE_SERIAL=<serial>:" >&2
     printf '%s\n' "$found" >&2
