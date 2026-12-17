@@ -59,9 +59,26 @@ int main() {
     ds_hid_identify(0x02, "a-very-long-build-name", id);
     CHECK(memcmp(id + 2, "a-very-long-bu", 14) == 0);
 
+    // UPDATE payloads.
+    static uint8_t u[DS_HID_UPDATE_LEN];
+    ds_upd_begin(u, 1234567);
+    CHECK(u[0] == 'B' && ds_get32(u + 1) == 1234567);
+    const uint8_t chunk[3] = {1, 2, 3};
+    ds_upd_data(u, 4096, chunk, 3);
+    CHECK(u[0] == 'D' && ds_get32(u + 1) == 4096 && (u[5] | u[6] << 8) == 3 && u[7] == 1 && u[9] == 3 && u[10] == 0);
+    uint8_t st[DS_HID_UPDATE_STATUS_LEN];
+    ds_upd_status(st, 'X', DS_UPD_WRONG_BOARD, 10, 20);
+    CHECK(st[0] == 'X' && st[1] == DS_UPD_WRONG_BOARD && ds_get32(st + 2) == 10 && ds_get32(st + 6) == 20);
+    CHECK(DS_HID_UPDATE_LEN == 1031);
+
     // The descriptor's sizes match the constants.
     const uint8_t desc[] = {DS_HID_VENDOR_DESC};
     CHECK(desc[0] == 0x06 && desc[sizeof desc - 1] == 0xC0);
+    bool found = false;
+    for (size_t i = 0; i + 2 < sizeof desc; i++) {
+        if (desc[i] == 0x96 && (desc[i + 1] | desc[i + 2] << 8) == DS_HID_UPDATE_LEN) found = true;
+    }
+    CHECK(found);
 
     if (failures) { std::printf("%d failed\n", failures); return 1; }
     std::printf("ds_hid: all passed\n");

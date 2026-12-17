@@ -29,6 +29,8 @@ REQUEST with SET_REPORT on the control pipe.
 | 3 | out | 6 | **REQUEST**: what the host wants, same layout, `-` = leave alone |
 | 4 | in | 63 | **LOG**: one log line from the device, text, zero-padded |
 | 5 | feature | 16 | **IDENTIFY**: `[0]` hardware (`01` bridge, `02` core RP2040), `[1]` protocol version, `[2..15]` build, zero-padded |
+| 6 | out | 1031 | **UPDATE**: firmware update, below |
+| 7 | feature | 16 | **UPDATE_STATUS**: `[0]` state (`I` idle, `R` receiving, `K` done and restarting, `X` failed), `[1]` error, `[2..5]` bytes received, `[6..9]` image size |
 
 STATE and REQUEST payload:
 
@@ -40,6 +42,25 @@ STATE and REQUEST payload:
 
 A volume byte is `0xFF` for unknown, otherwise the level 0–100 with bit 7 (`0x80`) set
 when muted. For example `KS pmPM 42% 07/` is `70 6D 50 4D 2A 87`.
+
+## Firmware update
+
+Over the same vendor interface, so it needs no driver on any OS (standard USB DFU would
+need WinUSB on Windows). UPDATE payload, little-endian:
+
+| Byte | `B` begin | `D` data | `E` end | `A` abort |
+| --- | --- | --- | --- | --- |
+| 0 | `B` | `D` | `E` | `A` |
+| 1–4 | image size | chunk offset | | |
+| 5–6 | | chunk length (1–1024) | | |
+| 7… | | chunk | | |
+
+Chunks go in order from offset 0. Each UPDATE is a SET_REPORT on the control pipe, and the
+device takes the next one only after writing the last, so the host just sends them one
+after another. `E` makes the device check the whole image (its own image check, and that
+the image is for this device), make it the boot image, and restart into it; the device's
+usual rollback still applies. The host reads UPDATE_STATUS to see progress and the result
+(`enum ds_upd_error` in `ds_hid.h`).
 
 ## Volume
 
