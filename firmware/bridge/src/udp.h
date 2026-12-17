@@ -26,4 +26,8 @@ void send_request(const kvm_msg_t &request);
 // and every KVM_LEVEL_REPORT_MS, unless the daemon has reported within KVM_LEVEL_EXPIRE_MS.
 void report_level();
 
+// Bench only: broadcasts one line of text to UDP 18299, so the stats can be read on the
+// LAN while the HID LOG path is being debugged.
+void bench_line(const char *text, size_t len);
+
 }  // namespace udp

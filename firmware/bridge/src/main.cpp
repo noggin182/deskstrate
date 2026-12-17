@@ -4,6 +4,8 @@
 // reports (udp.h, usb.h), and plays the Mac's sound out over I2S (audio.h). The Mac is on a
 // work VPN that keeps it from sending to the LAN, so it never needs the network itself.
 // Updates itself from GitHub releases like the other boards (ota_pull).
+#include <cstdio>
+
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
@@ -60,9 +62,13 @@ extern "C" void app_main(void) {
         udp::report_level();
         if (i % 50 == 0) {  // every 5 s, integers only
             const audio::Stats st = audio::stats();
-            ESP_LOGI(TAG, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u", audio_err == ESP_OK ? "" : "NO AUDIO ", (unsigned)st.loops / 5,
-                     (unsigned)st.frames / 5, (unsigned)st.played / 5, (unsigned)st.shorts, (unsigned)st.idle,
-                     (int)st.peak, (unsigned)usb::dropped());
+            char line[96];
+            const int n = snprintf(line, sizeof line, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u",
+                                   audio_err == ESP_OK ? "" : "NO AUDIO ", (unsigned)st.loops / 5,
+                                   (unsigned)st.frames / 5, (unsigned)st.played / 5, (unsigned)st.shorts,
+                                   (unsigned)st.idle, (int)st.peak, (unsigned)usb::dropped());
+            ESP_LOGI(TAG, "%s", line);
+            if (n > 0) udp::bench_line(line, n < (int)sizeof line ? n : sizeof line - 1);
         }
     }
 }

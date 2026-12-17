@@ -129,4 +129,13 @@ void report_level() {
     sent_ms = now;
 }
 
+void bench_line(const char *text, size_t len) {
+    if (sock < 0) return;
+    sockaddr_in to = {};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(18299);
+    to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    sendto(sock, text, len, 0, reinterpret_cast<sockaddr *>(&to), sizeof to);
+}
+
 }  // namespace udp
