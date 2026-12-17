@@ -12,7 +12,7 @@ COM number alone.
 | Deck (Feather ESP32-S3 TFT) | `firmware/deck` | `f4:12:fa:59:79:bc` | COM8 |
 | Bench S3 Mini (`esp-bench`) | `firmware/bench` (was `swd_dump`, hub SWD on GPIO1/GPIO2) | `ac:27:6e:cb:2c:d8` | COM16 |
 | Keyboard: XIAO ESP32S3 Plus (`deskstrate-kb`, 192.168.4.108, external antenna, 16MB flash) | `firmware/kb` | `44:b1:76:ae:9c:28` | COM18 |
-| Bridge: S3 Super Mini (HW-747, `deskstrate-bridge`; WS2812 on GPIO48, BAT LED blinks with no battery), for the Mac's dock | `firmware/bridge` (until it's flashed: `firmware/kb`, was the keyboard's) | `d4:05:92:4b:67:d0` | COM17 |
+| Bridge: S3 Super Mini (HW-747, `deskstrate-bridge`; WS2812 on GPIO48, BAT LED blinks with no battery), for the Mac's dock. Runs TinyUSB, so it has no COM port: hold BOOT while plugging it in to flash it | `firmware/bridge` (until it's flashed: `firmware/kb`, was the keyboard's) | `d4:05:92:4b:67:d0` | COM17 |
 
 - Find the ports: `Get-CimInstance Win32_PnPEntity | ? Name -match 'COM\d+'`.
 - Read a MAC: `esptool.py --port COMx --after watchdog_reset read_mac`. A board on

@@ -1,56 +1,69 @@
-# bridge: the Mac's serial bridge
+# bridge: the Mac's Deskstrate device
 
-An ESP32-S3 Super Mini (HW-747) plugged into the Mac's dock. The Mac is on a work VPN
-that lets LAN broadcasts in but nothing out, so its daemon (`host/mac`) never touches
-the network: it talks `kvm_proto` over this board's USB serial port instead, and the
-board passes it to and from UDP 18200 on Wi-Fi. Hostname `deskstrate-bridge`.
+An ESP32-S3 Super Mini (HW-747) plugged into the Mac's dock, hostname `deskstrate-bridge`.
+It is the first "Deskstrate" host device (`1209:0001`, `docs/usb-ids.md`): the Mac sees
+a USB speaker plus HID, the same as it will see the core rev 2 later. The Mac is on a
+work VPN that lets LAN broadcasts in but nothing out, so its daemon (`host/mac`) never
+touches the network: it swaps HID reports with this board, and the board passes them to
+and from `kvm_proto` on UDP 18200 over Wi-Fi.
 
-It is a plain passthrough and never reads `kvm_proto`, so protocol changes never need a
-bridge update.
-
-- **Serial to UDP:** each line from the Mac goes out as one broadcast to
-  255.255.255.255:18200, without its line ending. A line ends at `\r`, `\n` or `\r\n`.
-  Empty lines are skipped; lines over 256 bytes are dropped.
-- **UDP to serial:** every datagram heard on 18200 goes to the Mac as one line ending in
-  `\n`: broadcasts, and the core's direct replies to the bridge. Its own broadcasts
-  coming back, datagrams over 256 bytes and datagrams containing `\r` or `\n` are dropped.
-- **Port:** the S3's built-in USB Serial/JTAG. The Mac sees `/dev/cu.usbmodem…` with
-  USB ID 303A:1001 and the board's MAC as the serial number, with no driver. The daemon
-  only opens the bridge with the serial number it was installed with.
-- **Logs:** ESP_LOG stays on the same port, with every line starting `# `, so it reads
-  as a comment; the daemon copies those lines into its host.log. One lock guards every
-  write, so a log never lands inside a data line. The ROM prints a few unprefixed lines
-  at power-up (the bootloader only warnings); the daemon ignores anything that isn't
-  `# ` or `kvm_proto`.
-- **Mac not listening:** writes are skipped while no USB host is attached and give up
-  after 20 ms, so an undocked, asleep or not-reading Mac never stalls the bridge.
+- **USB:** TinyUSB on the S3's USB OTG port. One composite device, product "Deskstrate",
+  serial number = the board's MAC, `bcdDevice` 0x0101 (hardware 01 = bridge, protocol 1):
+  - **Speaker:** USB Audio Class 1, 48 kHz 16-bit stereo, with volume and mute. macOS
+    shows it as an output called "Deskstrate". Its volume slider sets the bridge's gain.
+  - **Consumer Control** (report 1): volume up/down and mute keys, so the Mac's own volume
+    and HUD move.
+  - **Vendor HID** (usage page 0xFF44): STATE, REQUEST, LOG, IDENTIFY and firmware update
+    reports, all in `docs/usb-hid.md` and `components/ds_hid`.
+- **I2S out:** the Mac's sound, 48 kHz stereo, standard (Philips) I2S with 32-bit slots.
+  The bridge is the **slave** (the speaker-side ESP drives the clocks): GPIO 4 BCLK,
+  5 WS, 6 data out. With no clock it logs that once and drops the audio. For bench tests,
+  menuconfig, Deskstrate bridge, "I2S master" makes it drive BCLK/WS (and MCLK on
+  GPIO 7) itself, for a DAC such as a PCM5100 straight on the bridge.
+- **UDP to HID:** the core's `KS` broadcasts go to the Mac as STATE reports. The
+  keyboard's `KV` volume steps for the Mac become Consumer Control key presses.
+- **HID to UDP:** REQUEST reports from the Mac go out as `KR` broadcasts to
+  255.255.255.255:18200.
+- **The Mac's level:** the daemon reports the Mac's volume in its REQUESTs. If the daemon
+  is silent (not installed, or an older one) the bridge reports the speaker's own volume
+  instead.
+- **Logs:** ESP_LOG goes to the Mac as LOG reports (the daemon copies them into host.log
+  as `bridge: ...`) and to the UART pins (TX GPIO43, 115200). There is no USB serial
+  port any more: the S3's USB Serial/JTAG shares the USB pins with TinyUSB.
 - **Wi-Fi power save is off** (it's on USB power), so broadcasts aren't held for the
   router's DTIM beacon.
-- **Updates** from GitHub releases like the other boards (`components/ota_pull`):
-  2 minutes after boot, hourly, or on a doorbell (UDP 18213).
+- **Updates:**
+  - From GitHub releases like the other boards (`components/ota_pull`): 2 minutes after
+    boot, hourly, or on a doorbell (UDP 18213).
+  - Over its USB cable from the Mac, with no button:
+    `host/mac/build/deskstrate-host --update deskstrate_bridge.bin` (from a release, or `firmware/bridge/build/`) (`host/README.md`). The image
+    goes in UPDATE reports, the bridge checks it is a valid bridge image, then restarts
+    into it. The next release check replaces any build that isn't the latest release.
+  - Either way the new image must get back on Wi-Fi and reach the updater, or it rolls
+    back.
 - **Status LED:** the Super Mini's WS2812 on GPIO48, with the usual colours (README.md,
   Status LED). menuconfig, Deskstrate bridge, for another board.
 
+## Flashing it with esptool
+
+With TinyUSB running, the board has no serial port for esptool. To flash it by cable
+(the first time, or if an update broke USB and Wi-Fi together): hold **BOOT** while
+plugging it in, which starts the ROM bootloader with its USB Serial/JTAG port. Find that
+port by MAC (CLAUDE.md), then
+`pio run -d firmware/bridge -t upload --upload-port COMx` and replug it.
+
 ## Bring-up
 
-1. Flash it once over USB (find its port by MAC first, see CLAUDE.md):
-   `pio run -d firmware/bridge -t upload --upload-port COMx`. The spare Super Mini ran
-   the kb firmware before, so its Wi-Fi is already in NVS. A fresh board needs Wi-Fi set
-   once in `-t menuconfig`, Deskstrate Wi-Fi.
-2. Plug it into the Mac's dock (not a switched hub port) and run `./mac-install.sh`. With
-   the bridge the only ESP plugged into the Mac, the install pins the daemon to it.
-3. host.log should show `docked: bridge …`, then `STATE` lines and `volume 42%`; the
-   deck's Mac row shows the Mac's volume.
-4. Undock: host.log shows `undocked: …` and then stays quiet, and the deck's Mac row
-   goes empty within 30 s.
-
-On a monitor it looks like this (`pio device monitor -d firmware/bridge`):
-
-```
-# I (512) bridge: Deskstrate bridge build-260.1
-# I (1630) udp: passing UDP 18200 to and from the Mac
-KS PPMM 42% ---
-KS PPMM 42% ---
-```
-
-and typing `KR ---- --- ---` gets a `KS` straight back.
+1. Flash it once by cable, as above. The spare Super Mini ran the kb firmware before, so
+   its Wi-Fi is already in NVS. A fresh board needs Wi-Fi set once in `-t menuconfig`,
+   Deskstrate Wi-Fi.
+2. Install the current daemon on the Mac first (`./mac-install.sh`), so it knows the HID
+   bridge.
+3. Plug the bridge into the Mac's dock (not a switched hub port). host.log should show
+   `docked: HID bridge <MAC> (hw 1, protocol 1, build-…)`, then STATE lines and the
+   bridge's own log lines.
+4. The Mac's Sound settings list "Deskstrate" as an output. Play something with the
+   speaker-side ESP connected and listen; the bridge logs when the I2S clock appears.
+5. Fn+knob on the keyboard (while the keyboard is on the PC) moves the Mac's volume HUD.
+6. Undock: host.log shows `undocked: …` and stays quiet; the deck's Mac row goes empty
+   within 30 s.

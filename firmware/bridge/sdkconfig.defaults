@@ -1,11 +1,16 @@
-# Console on the native USB Serial/JTAG port: the same port the Mac reads kvm_proto
-# from. src/serial.cpp installs its driver and prefixes every log line with "# ".
-CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# The S3's USB port runs TinyUSB on USB OTG (src/usb.h): the Mac sees "Deskstrate".
+# OTG and USB Serial/JTAG share the PHY, so nothing may use Serial/JTAG: the console is
+# UART0 (the Super Mini's TX/RX pins) with no secondary console. Logs reach the Mac as
+# HID LOG reports instead. Flashing over USB now needs BOOT held while plugging in.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # Plain log lines (no ANSI colour codes) for the Mac's host.log.
 CONFIG_LOG_COLORS=n
-# The ROM and bootloader print unprefixed lines at power-up; keep the bootloader's to
-# warnings. The Mac daemon ignores any line that isn't "# " or kvm_proto.
 CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+
+# TinyUSB: two HID interfaces (Consumer Control, vendor). USB audio is set up in
+# src/CMakeLists.txt.
+CONFIG_TINYUSB_HID_COUNT=2
 
 # 4MB flash. Partition table in partitions.csv (two ~1.9MB OTA slots).
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
