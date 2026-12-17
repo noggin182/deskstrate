@@ -14,6 +14,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tusb.h"
@@ -32,7 +33,7 @@ RequestHandler request_handler = nullptr;
 // ---- host volume (USB audio feature unit, master channel) --------------------------
 
 // The range we offer the host: -64 dB to 0 dB in 1 dB steps, in UAC's 1/256 dB units.
-constexpr int16_t kVolMin = -64 * 256;
+constexpr int16_t kVolMin = -CONFIG_DESKSTRATE_BRIDGE_VOLUME_MIN_DB * 256;  // menuconfig, default -96 dB
 constexpr int16_t kVolMax = 0;
 constexpr int16_t kVolRes = 256;
 

@@ -9,7 +9,8 @@ and from `kvm_proto` on UDP 18200 over Wi-Fi.
 
 - **USB:** TinyUSB on the S3's USB OTG port. One composite device, product "Deskstrate",
   serial number = the board's MAC, `bcdDevice` 0x0101 (hardware 01 = bridge, protocol 1):
-  - **Speaker:** USB Audio Class 1, 48 kHz 24-bit stereo, with volume and mute. macOS
+  - **Speaker:** USB Audio Class 1, 48 kHz 24-bit stereo, with volume (-96 to 0 dB by
+    default; menuconfig, Deskstrate bridge) and mute. macOS
     shows it as an output called "Deskstrate". The bridge does not apply its volume: the
     stream goes out at full resolution and the volume (dB) is reported separately.
   - **Consumer Control** (report 1): volume up/down and mute keys, so the Mac's own volume
