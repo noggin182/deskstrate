@@ -26,7 +26,6 @@ USB hubs switch over SWD.
 | `firmware/bench` | Signs of life for the bench ESP32-S3 Mini: rainbow LED and a hello-world page. No OTA, no sleep. `esp-bench` |
 | `firmware/radio_test` | Bench tool: Wi-Fi signal test from inside the closed keyboard |
 | `firmware/swd_dump` | Bench tool: read-only SWD flash dump of a hub's PY32 |
-| `reference/oem` | The old hubs' factory firmware dump and its reverse engineering (Ghidra), for the SWD mailbox |
 | `docs/usb-ids.md` | USB VID/PID allocation and the `bcdDevice` variant scheme |
 | `docs/usb-hid.md` | The host device's USB audio + HID reports |
 | `docs/hardware-notes.md` | Verified hardware facts, lessons learned, and options considered and shelved |
@@ -103,3 +102,14 @@ desk is asleep, fading with the key lights.
 | TLS certificates (renew) | `tls.yml` | weekly, or a `tls/*.csr` changes on `main` | Certificates on the `tls` prerelease |
 
 The bench tools (`firmware/bench`, `radio_test`, `swd_dump`) aren't built in CI.
+
+## Licence
+
+Code, firmware and docs: [MIT](LICENSE), Copyright (c) 2026 Matt Gregory (noggin182).
+Hardware designs in `hardware/`: [CERN-OHL-P-2.0](hardware/LICENSE). Both ask only that you
+keep the copyright and licence notices.
+
+Third-party pieces keep their own licences: the deck's JetBrains Mono font (SIL OFL 1.1,
+`firmware/deck/src/LICENSE-JetBrainsMono.txt`); the keyboard's QMK build, whose `.bin` is
+GPL-2.0-or-later (`firmware/keyboard/README.md`); and the libraries fetched at build time
+(ESP-IDF and Espressif components, Apache-2.0; LVGL, MIT).

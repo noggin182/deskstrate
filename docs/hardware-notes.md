@@ -63,7 +63,7 @@ wiring and protocols live with their code (`firmware/*/README.md`, `kvm_proto.h`
 - Status word ("mailbox") at **0x200001FC** (`hub_swd::kStatusAddr`): byte 0 held,
   byte 1 requested host (0xFF none), byte 2 current, byte 3 applied; host indices are
   stored reversed (`3 - index`). Switching = read-modify-write byte 1. (The older
-  switches had it at 0x200001F4; their dump is in `reference/oem`.)
+  switches had it at 0x200001F4, found by reverse engineering their factory firmware; that dump is kept private, not in this repo.)
 - Identify a chip over SWD: DPIDR, then DBGMCU_IDCODE at 0x40015800 (PY32F002A/F003/F030
   = 0x60001000), UID at 0x1FFF0E00 (3 words), flash size at 0x1FFF0FFC.
 - **No series resistor on SWCLK:** 200 Ω there gave IDCODE ACK 5 (out of step); 200 Ω on

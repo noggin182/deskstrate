@@ -1,6 +1,6 @@
 /*******************************************************************************
- * JetBrains Mono Medium (SIL Open Font License 1.1), printable ASCII, for the deck's
- * debug state code. Generated with lv_font_conv 1.5.2; regenerate with the options below.
+ * JetBrains Mono Medium (SIL Open Font License 1.1, see LICENSE-JetBrainsMono.txt),
+ * printable ASCII, for the deck's debug state code. Generated with lv_font_conv 1.5.2; regenerate with the options below.
  * Size: 22 px
  * Bpp: 4
  * Opts: --font JetBrainsMono-Medium.ttf -r 0x20-0x7E --size 22 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h -o font_mono_22.c
