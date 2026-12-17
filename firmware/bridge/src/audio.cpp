@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -33,7 +34,8 @@ gpio_num_t pin(int n) { return n < 0 ? I2S_GPIO_UNUSED : static_cast<gpio_num_t>
 // USB side can be checked with nothing on the I2S pins.
 struct Meter {
     int32_t peak[2] = {0, 0};
-    uint32_t frames = 0;
+    uint32_t frames = 0;  // from USB
+    uint32_t played = 0;  // taken by I2S
     int64_t since = 0;
 
     void add(const int16_t *s, size_t n) {
@@ -48,9 +50,9 @@ struct Meter {
         const int64_t now = esp_timer_get_time();
         if (!streaming) { *this = Meter{}; since = now; return; }
         if (now - since < 5000000) return;
-        ESP_LOGI(TAG, "stream: %.0f frames/s, peak L %.1f R %.1f dBFS (gain %.1f dB)",
-                 frames * 1e6 / (now - since), dbfs(peak[0]), dbfs(peak[1]),
-                 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
+        const float secs = (now - since) / 1e6f;
+        ESP_LOGI(TAG, "in %.0f/s, I2S %.0f/s, peak %.0f/%.0f dB, gain %.0f dB", frames / secs, played / secs,
+                 dbfs(peak[0]), dbfs(peak[1]), 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
         *this = Meter{};
         since = now;
     }
@@ -98,6 +100,7 @@ void task(void *) {
         // With the clock gone, only peek at the DMA (it frees space once the clock is back).
         const esp_err_t err = i2s_channel_write(tx, buf, kChunk, &written, clock_ok ? pdMS_TO_TICKS(100) : 0);
         const bool ok = err == ESP_OK && written == kChunk;
+        if (ok) meter.played += kFrames;
         if (ok != clock_ok) {
             clock_ok = ok;
             if (ok) {
@@ -148,6 +151,12 @@ esp_err_t start() {
     std_cfg.gpio_cfg.din = I2S_GPIO_UNUSED;
     err = i2s_channel_init_std_mode(tx, &std_cfg);
     if (err != ESP_OK) return err;
+#if !CONFIG_DESKSTRATE_BRIDGE_I2S_MASTER
+    // Unconnected clock inputs float and pick up noise, which clocks the DMA at some
+    // random rate; held low, "no clock" really means no clock.
+    if (CONFIG_DESKSTRATE_BRIDGE_I2S_BCLK_GPIO >= 0) gpio_pulldown_en(pin(CONFIG_DESKSTRATE_BRIDGE_I2S_BCLK_GPIO));
+    if (CONFIG_DESKSTRATE_BRIDGE_I2S_WS_GPIO >= 0) gpio_pulldown_en(pin(CONFIG_DESKSTRATE_BRIDGE_I2S_WS_GPIO));
+#endif
     err = i2s_channel_enable(tx);
     if (err != ESP_OK) return err;
     if (xTaskCreatePinnedToCore(task, "audio", 4096, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS) {
