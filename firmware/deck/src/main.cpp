@@ -1212,6 +1212,10 @@ extern "C" void app_main(void) {
     controls::Gestures gestures;
     uint8_t prev_pressed = 0;
     controls::View view;
+    // view with any monitor the core has lost filled in (kvm_controls::Recall): the keys
+    // plan on it, so split mode survives a monitor dropping off DDC.
+    controls::Recall recall;
+    controls::View recalled;
     bool core_seen = false;
     TickType_t last_core_state = xTaskGetTickCount();
     TickType_t last_key = xTaskGetTickCount();
@@ -1285,7 +1289,7 @@ extern "C" void app_main(void) {
                 menu::open(view, settings);
             } else {
                 controls::Target target;
-                if (controls::plan(event, view, target)) request_target(target, view);
+                if (controls::plan(event, recalled, target)) request_target(target, view);
             }
         }
         if (menu::is_open() && xTaskGetTickCount() - last_key >= pdMS_TO_TICKS(MENU_IDLE_MS)) {
@@ -1298,6 +1302,7 @@ extern "C" void app_main(void) {
             last_core_state = xTaskGetTickCount();
             core_seen = true;
             view = core_state;
+            recalled = recall.fill(core_state);
             menu::refresh(view, settings);
             update_state_code(core_state.b);
             update_volume(core_levels);

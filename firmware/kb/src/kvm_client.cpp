@@ -28,6 +28,8 @@ sockaddr_in core_addr = {};
 bool core_known = false;
 uint8_t latest[KVM_SLOTS] = {KVM_UNKNOWN, KVM_UNKNOWN, KVM_UNKNOWN, KVM_UNKNOWN};
 bool have_state = false;
+kvm_controls::Recall recall;
+kvm_controls::View recalled;  // latest with any monitor the core has lost filled in (Recall)
 uint8_t wanted[KVM_SLOTS] = {};
 bool pending = false;
 TickType_t asked_at = 0, sent_at = 0;
@@ -103,6 +105,9 @@ void task(void *) {
         if (is_state) {
             changed = !have_state || memcmp(latest, msg.b, KVM_SLOTS) != 0;
             memcpy(latest, msg.b, KVM_SLOTS);
+            kvm_controls::View state;
+            memcpy(state.b, msg.b, KVM_SLOTS);
+            recalled = recall.fill(state);
             have_state = true;
             if (!core_known || core_addr.sin_addr.s_addr != from.sin_addr.s_addr) {
                 ESP_LOGI(TAG, "core found at %s", inet_ntoa(from.sin_addr));
@@ -152,13 +157,19 @@ void action(uint8_t act) {
     xSemaphoreTake(mutex, portMAX_DELAY);
     // Plan against what the state will be once a request still in flight lands, so two
     // quick presses (Fn+Up twice) build on each other.
-    View view;
-    if (have_state) memcpy(view.b, latest, KVM_SLOTS);
+    // A monitor the core has lost keeps the host it last showed (Recall), so split mode
+    // survives it dropping off DDC. Swap plans on what the core can see.
+    View view, seen;
+    if (have_state) {
+        view = recalled;
+        memcpy(seen.b, latest, KVM_SLOTS);
+    }
     if (pending) {
         for (uint8_t i = 0; i < KVM_SLOTS; i++) {
             const bool mon = i == KVM_MON_LEFT || i == KVM_MON_RIGHT;
             if (wanted[i] == KVM_UNKNOWN || (mon && kvm_mon_host(wanted[i]) == KVM_HOST_KEEP)) continue;
             view.b[i] = wanted[i];
+            seen.b[i] = wanted[i];
         }
     }
     Target t;
@@ -167,7 +178,7 @@ void action(uint8_t act) {
         case KB_ACT_LEFT: t = plan_side(view, true); break;
         case KB_ACT_RIGHT: t = plan_side(view, false); break;
         case KB_ACT_SPLIT: t = plan_toggle_split(view); break;
-        case KB_ACT_SWAP: t = plan_swap_media(view); break;
+        case KB_ACT_SWAP: t = plan_swap_media(seen); break;
         case KB_ACT_OTHER_VOLU: vol = KVM_VOL_UP; break;
         case KB_ACT_OTHER_VOLD: vol = KVM_VOL_DOWN; break;
         case KB_ACT_OTHER_MUTE: vol = KVM_VOL_MUTE; break;
@@ -182,6 +193,11 @@ void action(uint8_t act) {
             break;
         }
         default: ESP_LOGW(TAG, "unknown action %u", act); break;
+    }
+    // The core ignores a monitor it can't see: leave it out, or the request would never
+    // show in STATE and be resent until kGiveUpMs.
+    for (uint8_t i = KVM_MON_LEFT; i <= KVM_MON_RIGHT; i++) {
+        if (have_state && (latest[i] == KVM_MON_NC || latest[i] == KVM_MON_NC_ASLEEP)) t.b[i] = KVM_UNKNOWN;
     }
     if (vol) {
         const uint8_t host = other_host(view);
