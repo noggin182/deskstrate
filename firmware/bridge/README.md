@@ -39,6 +39,9 @@ and from `kvm_proto` on UDP 18200 over Wi-Fi.
     `host/mac/build/deskstrate-host --update deskstrate_bridge.bin` (from a release, or `firmware/bridge/build/`) (`host/README.md`). The image
     goes in UPDATE reports, the bridge checks it is a valid bridge image, then restarts
     into it. The next release check replaces any build that isn't the latest release.
+  - Over its USB cable from any PC (the bench PC included): `tools/ds_hid.py update
+    deskstrate_bridge.bin` (needs `pip install hidapi`). `ds_hid.py log` shows its log
+    and STATE reports, `ds_hid.py identify` its build.
   - Either way the new image must get back on Wi-Fi and reach the updater, or it rolls
     back.
 - **Status LED:** the Super Mini's WS2812 on GPIO48, with the usual colours (README.md,
