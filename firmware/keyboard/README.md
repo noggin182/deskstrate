@@ -25,6 +25,12 @@ detected host OS, base layer, battery, link counters), which the ESP shows on it
 A KVM key sends its action and resends it every 50 ms until the ESP acks it (5 tries).
 Text the ESP sends comes straight back as "echo: ...", to test the link both ways.
 
+## Licence
+
+Our files here are MIT like the rest of the repo, but QMK and Keychron's fork are
+GPL-2.0-or-later, so the built `.bin` (ours linked with theirs) is GPL-2.0-or-later as a
+whole. Its source is this folder plus Keychron's fork at the commit `build.sh` pins.
+
 ## Build and flash
 
 `./build.sh` builds the UK (ISO) board only. CI (`keyboard.yml`)
