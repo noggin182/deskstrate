@@ -65,6 +65,7 @@ struct Report {
 QueueHandle_t key_queue = nullptr;
 QueueHandle_t vendor_queue = nullptr;
 SemaphoreHandle_t queued = nullptr;  // counts reports in both queues
+uint32_t dropped_reports = 0;        // vendor reports nobody read
 uint8_t last_state[DS_HID_STATE_LEN] = {'-', '-', '-', '-', DS_VOL_UNKNOWN, DS_VOL_UNKNOWN};
 
 bool queue_report(uint8_t instance, uint8_t id, const void *data, size_t len) {
@@ -91,11 +92,10 @@ bool send_report(const Report &r, int ms) {
 
 // Sends the queued reports, keys first. A key report waits for the host (which polls
 // every 1-10 ms) for as long as it's attached, so a key-up is never lost. A vendor
-// report waits up to 100 ms while the host is reading them; once one goes unread, the
-// rest are dropped at once until the host reads again, so the queue never stalls.
+// report waits up to 20 ms and is then dropped, so while nobody reads them the queue
+// still moves and the keys never wait behind it.
 void sender(void *) {
     Report r;
-    bool vendor_read = true;
     for (;;) {
         xSemaphoreTake(queued, portMAX_DELAY);
         if (xQueueReceive(key_queue, &r, 0) == pdTRUE) {
@@ -104,8 +104,7 @@ void sender(void *) {
             while (tud_mounted() && !send_report(r, 1000)) {
             }
         } else if (xQueueReceive(vendor_queue, &r, 0) == pdTRUE) {
-            if (tud_mounted()) vendor_read = send_report(r, vendor_read ? 100 : 0);
-            else vendor_read = true;
+            if (tud_mounted() && !send_report(r, 20)) dropped_reports++;
         }
     }
 }
@@ -205,6 +204,8 @@ void press_key(uint16_t usage) {
 }
 
 bool mounted() { return tud_mounted(); }
+
+uint32_t dropped() { return dropped_reports; }
 
 Level level() {
     Level l;

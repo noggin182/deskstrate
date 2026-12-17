@@ -59,7 +59,8 @@ extern "C" void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(100));
         udp::report_level();
         if (i % 100 == 0) {
-            ESP_LOGI(TAG, "audio %s, task loops %u", esp_err_to_name(audio_err), (unsigned)audio::loops());
+            ESP_LOGI(TAG, "audio %s, loops %u, dropped %u", esp_err_to_name(audio_err), (unsigned)audio::loops(),
+                     (unsigned)usb::dropped());
         }
     }
 }
