@@ -14,6 +14,7 @@ USB hubs switch over SWD.
 | `host` | Host daemons for the PC (Windows service) and the Mac (LaunchAgent, through the serial bridge): display layout, wake on switch, the desk's sleep (DDC standby on their own input), volume from the keyboard's Fn+knob, and their own volume for the deck |
 | `components/kvm_proto` | UDP wire format shared by core, deck, kb and the host daemons |
 | `components/kvm_controls` | What a deck key or keyboard Fn key asks the core for; shared by deck and kb, tested on a PC |
+| `components/usb_ids` | Every USB VID/PID our devices present (pid.codes test PIDs for now); table in `docs/usb-ids.md` |
 | `components/kb_link_proto` | Framed UART format between the keyboard's STM32 and the kb ESP |
 | `components/wifi_sta` | Shared Wi-Fi station join (menuconfig: Deskstrate Wi-Fi) |
 | `components/ota_pull` | Shared self-update from GitHub Releases: hourly poll or UDP doorbell, with rollback |
@@ -25,6 +26,7 @@ USB hubs switch over SWD.
 | `firmware/radio_test` | Bench tool: Wi-Fi signal test from inside the closed keyboard |
 | `firmware/swd_dump` | Bench tool: read-only SWD flash dump of a hub's PY32 |
 | `reference/oem` | The old hubs' factory firmware dump and its reverse engineering (Ghidra), for the SWD mailbox |
+| `docs/usb-ids.md` | USB VID/PID allocation and the `bcdDevice` variant scheme |
 | `docs/hardware-notes.md` | Verified hardware facts, lessons learned, and options considered and shelved |
 
 Each firmware is an ESP-IDF project (sources in `src/`). CI builds them with plain
