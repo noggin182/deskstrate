@@ -24,7 +24,7 @@ target_compile_definitions(${tusb_lib} PUBLIC
     # 24 x the endpoint (~24 ms). The FIFO-count feedback holds it half full (~12 ms of
     # latency), and the audio task can be away a whole 10 ms FreeRTOS tick without the
     # FIFO overflowing: at 4 ms it dropped ~60% of the stream with no I2S clock.
-    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ=4704
+    CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ=784
     # HID control buffer: room for a 1031-byte UPDATE report plus its ID (ds_hid.h).
     CFG_TUD_HID_EP_BUFSIZE=1040
 )
