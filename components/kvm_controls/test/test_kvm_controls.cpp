@@ -105,8 +105,28 @@ static void test_other_host() {
     CHECK(other_host(View{}) == kNoHost);
 }
 
+static void test_recall() {
+    Recall r;
+    // Never seen: left as the core says.
+    EXPECT(r.fill(v(MAC, NC, HM, HM)), MAC, NC, HM, HM);
+    // Split, then the right monitor drops off DDC: still split, so Fn+Right moves only
+    // the keyboard, to the PC (it used to send everything to the Mac).
+    EXPECT(r.fill(v(MAC, PC, HM, HM)), MAC, PC, HM, HM);
+    const View lost = r.fill(v(MAC, NC, HM, HM));
+    EXPECT(lost, MAC, PC, HM, HM);
+    EXPECT(plan_side(lost, false), X, X, HP, X);
+    // The desk asleep: filled in lower case.
+    EXPECT(r.fill(v(MAC | SB, NCS, HM, HM)), MAC | SB, PC | SB, HM, HM);
+    // Standby while seen is remembered as the host.
+    EXPECT(r.fill(v(GUEST | SB, MAC | SB, HP, HP)), GUEST | SB, MAC | SB, HP, HP);
+    EXPECT(r.fill(v(NC, NC, HP, HP)), GUEST, MAC, HP, HP);
+    // The core not heard ('-'): nothing to fill.
+    EXPECT(r.fill(View{}), X, X, X, X);
+}
+
 int main() {
     test_side();
+    test_recall();
     test_toggle_split();
     test_swap();
     test_other_host();

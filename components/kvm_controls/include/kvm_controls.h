@@ -14,6 +14,8 @@
 //   plan_swap          deck menu Swap: the monitors swap inputs, hubs stay
 //   plan_swap_media    keyboard Fn+Down: as plan_swap, and the media hub follows its screen
 //   other_host         keyboard Fn+knob: the PC or Mac that doesn't have the HID hub
+//   Recall             the host each monitor last showed, for a monitor the core has
+//                      lost (plan_side and the split keys plan on Recall::fill's view)
 #pragma once
 
 #include <cstdint>
@@ -69,5 +71,22 @@ Target plan_swap_media(const View &view);
 // kPc or kMac: whichever of the two doesn't have the HID hub; kNoHost if the HID hub is
 // on a guest or unknown.
 uint8_t other_host(const View &view);
+
+// Fills in a monitor the core can't see ('^' / '~' in STATE) with the host it last
+// showed, so planning doesn't treat it as gone. A Dell whose source goes away (a PC that
+// crashed) stops answering the core's DDC for minutes while it still shows that input,
+// and without this split mode ends for that long: Fn+Right meant "everything to the Mac"
+// instead of "keyboard to the right screen". The deck's screen and the requests' filter
+// keep using the core's STATE as it is.
+class Recall {
+  public:
+    // Call with every STATE: remembers each connected monitor's host and returns the
+    // state with any monitor it can't see filled in (lower case while the desk is
+    // asleep). A monitor never seen stays as it is.
+    View fill(const View &state);
+
+  private:
+    uint8_t host_[2] = {KVM_UNKNOWN, KVM_UNKNOWN};  // upper case, by KVM_MON_LEFT/RIGHT
+};
 
 }  // namespace kvm_controls

@@ -123,6 +123,19 @@ Target plan_swap_media(const View &view) {
     return t;
 }
 
+View Recall::fill(const View &state) {
+    View out = state;
+    for (uint8_t id = KVM_MON_LEFT; id <= KVM_MON_RIGHT; ++id) {
+        const uint8_t b = state.b[id];
+        if (kvm_mon_connected(b)) {
+            host_[id] = kvm_mon_host(b);
+        } else if ((b == KVM_MON_NC || b == KVM_MON_NC_ASLEEP) && host_[id] != KVM_UNKNOWN) {
+            out.b[id] = static_cast<uint8_t>(host_[id] | (b == KVM_MON_NC_ASLEEP ? KVM_STANDBY : 0));
+        }
+    }
+    return out;
+}
+
 uint8_t other_host(const View &view) {
     switch (view.b[KVM_HUB_HID]) {
         case kPc: return kMac;
