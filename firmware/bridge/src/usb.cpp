@@ -139,7 +139,9 @@ int log_vprintf(const char *fmt, va_list ap) {
     if (xPortInIsrContext()) return n;
     taskENTER_CRITICAL(&log_mux);
     // Copy out under the lock, send outside it (a queue send can't run in a critical section).
-    char lines[4][DS_HID_LOG_LEN];
+    // Always the full 63 bytes, zero-padded: Windows drops a shorter report, so every
+    // line under 63 characters (and the tail of every longer one) went missing there.
+    char lines[4][DS_HID_LOG_LEN] = {};
     size_t lens[4];
     int count = 0;
     for (size_t i = 0; i < len; i++) {
@@ -156,7 +158,7 @@ int log_vprintf(const char *fmt, va_list ap) {
     }
     taskEXIT_CRITICAL(&log_mux);
     for (int i = 0; i < count; i++) {
-        if (queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], lens[i])) {
+        if (queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], DS_HID_LOG_LEN)) {
             log_queued++;
         } else {
             log_refused++;
