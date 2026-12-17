@@ -69,6 +69,11 @@ extern "C" void app_main(void) {
                                    (unsigned)st.idle, (int)st.peak, (unsigned)usb::dropped());
             ESP_LOGI(TAG, "%s", line);
             if (n > 0) udp::bench_line(line, n < (int)sizeof line ? n : sizeof line - 1);
+            const usb::LogStats ls = usb::log_stats();
+            const int m = snprintf(line, sizeof line, "log calls%u queued%u refused%u sent%u mounted%d",
+                                   (unsigned)ls.calls, (unsigned)ls.queued, (unsigned)ls.refused, (unsigned)ls.sent,
+                                   (int)usb::mounted());
+            if (m > 0) udp::bench_line(line, m < (int)sizeof line ? m : sizeof line - 1);
         }
     }
 }
