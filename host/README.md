@@ -149,7 +149,7 @@ No Local Network permission is needed any more.
 
 To flash a HID bridge over its cable (no BOOT button, no esptool):
 `host/mac/build/deskstrate-host --update firmware.bin`, with the bridge's
-`build/deskstrate-bridge.bin` (or the `.bin` from a release). It sends the image in
+`firmware/bridge/build/deskstrate_bridge.bin` (or `deskstrate_bridge.bin` from a release). It sends the image in
 UPDATE reports (`docs/usb-hid.md`), the bridge checks it is a valid bridge image, and it
 restarts into it; its usual rollback still applies. It runs beside the daemon. The bridge
 still pulls the latest GitHub release on its own, so any other build gets replaced at its
