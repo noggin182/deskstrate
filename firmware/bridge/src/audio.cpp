@@ -124,13 +124,11 @@ void task(void *) {
             }
         }
         if (!clock_ok) {
-            // 1 ms per loop by the timer. Sleep whenever ahead (a tick is 10 ms, so each
-            // wake catches up ~10 loops in a row): never spin, which would starve the USB
-            // and log tasks on this core.
+            // 1 ms per loop by the timer; sleep a tick whenever more than one is banked.
             next += 1000;
-            const int64_t now = esp_timer_get_time();
-            if (next < now - 100000) next = now;  // don't try to catch up after a stall
-            while (next > esp_timer_get_time()) vTaskDelay(1);
+            const int64_t ahead = next - esp_timer_get_time();
+            if (ahead > 1000 * portTICK_PERIOD_MS) vTaskDelay(1);
+            if (ahead < -100000) next = esp_timer_get_time();  // don't try to catch up after a stall
         }
     }
 }
