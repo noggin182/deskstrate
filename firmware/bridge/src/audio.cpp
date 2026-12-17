@@ -1,9 +1,11 @@
 #include "audio.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "driver/i2s_std.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -27,18 +29,49 @@ i2s_chan_handle_t tx = nullptr;
 
 gpio_num_t pin(int n) { return n < 0 ? I2S_GPIO_UNUSED : static_cast<gpio_num_t>(n); }
 
+// Peak level of what the host sends, logged every few seconds while it streams, so the
+// USB side can be checked with nothing on the I2S pins.
+struct Meter {
+    int32_t peak[2] = {0, 0};
+    uint32_t frames = 0;
+    int64_t since = 0;
+
+    void add(const int16_t *s, size_t n) {
+        for (size_t i = 0; i < n; i++) {
+            const int32_t v = s[i] < 0 ? -static_cast<int32_t>(s[i]) : s[i];
+            if (v > peak[i & 1]) peak[i & 1] = v;
+        }
+        frames += n / BRIDGE_CHANNELS;
+    }
+    static float dbfs(int32_t p) { return p ? 20.0f * log10f(p / 32768.0f) : -99.0f; }
+    void maybe_log(bool streaming) {
+        const int64_t now = esp_timer_get_time();
+        if (!streaming) { *this = Meter{}; since = now; return; }
+        if (now - since < 5000000) return;
+        ESP_LOGI(TAG, "stream: %.0f frames/s, peak L %.1f R %.1f dBFS (gain %.1f dB)",
+                 frames * 1e6 / (now - since), dbfs(peak[0]), dbfs(peak[1]),
+                 20.0f * log10f(usb::gain_q16() / 65536.0f + 1e-6f));
+        *this = Meter{};
+        since = now;
+    }
+};
+
 // Moves 1 ms at a time from the USB FIFO to I2S. The I2S write blocks until the DMA has
 // room, so the I2S clock paces the loop, and so how fast the FIFO drains; the USB
-// feedback then matches the Mac to that clock. Silence fills any gap (not streaming,
-// still filling up, or an underrun).
+// feedback then matches the host to that clock. Silence fills any gap (not streaming,
+// still filling up, or an underrun). With no I2S clock the loop paces itself by the
+// timer instead and drops the audio, so the host still sees a working speaker.
 void task(void *) {
     static int16_t buf[kChunk / sizeof(int16_t)];
     bool primed = false;
     bool clock_ok = true;
     uint32_t underruns = 0;
+    Meter meter;
+    int64_t next = esp_timer_get_time();
     for (;;) {
+        const bool streaming = usb::mounted() && usb::streaming();
         size_t got = 0;
-        if (usb::mounted() && usb::streaming()) {
+        if (streaming) {
             if (!primed && tud_audio_available() >= kPrime) primed = true;
             if (primed) {
                 got = tud_audio_read(buf, kChunk);
@@ -46,10 +79,12 @@ void task(void *) {
                     ESP_LOGW(TAG, "USB audio ran short (%u so far)", (unsigned)underruns);
                 }
                 if (got == 0) primed = false;  // the stream stalled: fill up again first
+                meter.add(buf, got / sizeof(int16_t));
             }
         } else {
             primed = false;
         }
+        meter.maybe_log(streaming);
         if (got < kChunk) memset(reinterpret_cast<uint8_t *>(buf) + got, 0, kChunk - got);
 
         const uint32_t g = usb::gain_q16();
@@ -60,15 +95,24 @@ void task(void *) {
         }
 
         size_t written = 0;
-        const esp_err_t err = i2s_channel_write(tx, buf, kChunk, &written, pdMS_TO_TICKS(100));
-        const bool ok = err == ESP_OK;
+        // With the clock gone, only peek at the DMA (it frees space once the clock is back).
+        const esp_err_t err = i2s_channel_write(tx, buf, kChunk, &written, clock_ok ? pdMS_TO_TICKS(100) : 0);
+        const bool ok = err == ESP_OK && written == kChunk;
         if (ok != clock_ok) {
             clock_ok = ok;
             if (ok) {
                 ESP_LOGI(TAG, "I2S clock running");
             } else {
-                ESP_LOGW(TAG, "no I2S clock: nothing is playing (is the speaker ESP on?)");
+                ESP_LOGW(TAG, "no I2S clock: dropping the audio (is the speaker ESP on?)");
+                next = esp_timer_get_time();
             }
+        }
+        if (!clock_ok) {
+            // 1 ms per loop by the timer; sleep a tick whenever more than one is banked.
+            next += 1000;
+            const int64_t ahead = next - esp_timer_get_time();
+            if (ahead > 1000 * portTICK_PERIOD_MS) vTaskDelay(1);
+            if (ahead < -100000) next = esp_timer_get_time();  // don't try to catch up after a stall
         }
     }
 }
