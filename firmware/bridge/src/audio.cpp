@@ -50,12 +50,14 @@ struct Meter {
         frames += n / BRIDGE_CHANNELS;
     }
     static float dbfs(int32_t p) { return p ? 20.0f * log10f(p / 32768.0f) : -99.0f; }
+    // Every 5 s while the host is attached, streaming or not (so a silent log means the
+    // task is stuck, not just idle).
     void maybe_log(bool streaming) {
         const int64_t now = esp_timer_get_time();
-        if (!streaming) { *this = Meter{}; since = now; return; }
+        if (since == 0) since = now;
         if (now - since < 5000000) return;
         const float secs = (now - since) / 1e6f;
-        ESP_LOGI(TAG, "loops %.0f idle %.0f fifo %u", loops / secs, idle / secs,
+        ESP_LOGI(TAG, "%s loops %.0f idle %.0f fifo %u", streaming ? "on" : "off", loops / secs, idle / secs,
                  loops ? (unsigned)(fifo / loops) : 0u);
         // Short enough for one LOG report with the "I (ms) audio: " prefix.
         ESP_LOGI(TAG, "in %.0f i2s %.0f short %u pk %.0f/%.0f g %.0f", frames / secs, played / secs,
@@ -80,8 +82,8 @@ void task(void *) {
     for (;;) {
         const bool streaming = usb::mounted() && usb::streaming();
         size_t got = 0;
+        meter.loops++;
         if (streaming) {
-            meter.loops++;
             meter.fifo += tud_audio_available();
             if (!primed && tud_audio_available() >= kPrime) primed = true;
             if (!primed) meter.idle++;
@@ -172,7 +174,7 @@ esp_err_t start() {
 #endif
     err = i2s_channel_enable(tx);
     if (err != ESP_OK) return err;
-    if (xTaskCreatePinnedToCore(task, "audio", 4096, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(task, "audio", 8192, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "I2S %s, %u Hz, BCLK %d WS %d DOUT %d", role == I2S_ROLE_MASTER ? "master" : "slave",
