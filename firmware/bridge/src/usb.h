@@ -47,4 +47,7 @@ uint32_t gain_q16();
 // True while the host is streaming audio (the streaming interface's alternate 1).
 bool streaming();
 
+// Vendor reports (LOG, STATE) dropped because nobody read them.
+uint32_t dropped();
+
 }  // namespace usb

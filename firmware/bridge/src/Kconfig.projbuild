@@ -7,6 +7,15 @@ menu "Deskstrate bridge"
         help
             GPIO48 on an S3 Super Mini (HW-747); GPIO21 on an S3 Mini or S3-Zero.
 
+    config DESKSTRATE_BRIDGE_VOLUME_MIN_DB
+        int "Speaker volume range: lowest level, in dB below full"
+        range 1 127
+        default 96
+        help
+            The speaker reports a volume range of -N dB to 0 dB, in 1 dB steps. The OS
+            builds its volume slider from this range, so it sets how the slider feels; the
+            bridge does not apply the volume itself. 127 is the most USB audio allows.
+
     config DESKSTRATE_BRIDGE_I2S_MASTER
         bool "I2S master (bench tests only)"
         default n

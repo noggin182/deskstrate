@@ -12,7 +12,9 @@
 #include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tusb.h"
@@ -31,7 +33,7 @@ RequestHandler request_handler = nullptr;
 // ---- host volume (USB audio feature unit, master channel) --------------------------
 
 // The range we offer the host: -64 dB to 0 dB in 1 dB steps, in UAC's 1/256 dB units.
-constexpr int16_t kVolMin = -64 * 256;
+constexpr int16_t kVolMin = -CONFIG_DESKSTRATE_BRIDGE_VOLUME_MIN_DB * 256;  // menuconfig, default -96 dB
 constexpr int16_t kVolMax = 0;
 constexpr int16_t kVolRes = 256;
 
@@ -58,33 +60,53 @@ struct Report {
     uint8_t data[DS_HID_LOG_LEN];
 };
 
-QueueHandle_t out_queue = nullptr;
+// Two queues: media keys go first and are never dropped behind vendor reports. Windows
+// and macOS only read the vendor interface while a program (the daemon) has it open, so
+// while nobody does, vendor reports must not hold up the keys.
+QueueHandle_t key_queue = nullptr;
+QueueHandle_t vendor_queue = nullptr;
+SemaphoreHandle_t queued = nullptr;  // counts reports in both queues
+uint32_t dropped_reports = 0;        // vendor reports nobody read
 uint8_t last_state[DS_HID_STATE_LEN] = {'-', '-', '-', '-', DS_VOL_UNKNOWN, DS_VOL_UNKNOWN};
 
 bool queue_report(uint8_t instance, uint8_t id, const void *data, size_t len) {
-    if (!out_queue || len > DS_HID_LOG_LEN) return false;
+    QueueHandle_t q = instance == HID_INSTANCE_CONSUMER ? key_queue : vendor_queue;
+    if (!q || len > DS_HID_LOG_LEN) return false;
     Report r = {};
     r.instance = instance;
     r.id = id;
     r.len = static_cast<uint8_t>(len);
     memcpy(r.data, data, len);
-    return xQueueSend(out_queue, &r, 0) == pdTRUE;
+    if (xQueueSend(q, &r, 0) != pdTRUE) return false;
+    xSemaphoreGive(queued);
+    return true;
 }
 
-// Sends the queued reports in order. A report waits up to 100 ms for its endpoint (the
-// host reads them every 1-10 ms); while nobody is reading, or nothing is attached, it is
-// dropped, so the queue never stalls.
+// Waits up to `ms` for the endpoint, then sends. False if it wasn't taken.
+bool send_report(const Report &r, int ms) {
+    for (int waited = 0; !tud_hid_n_ready(r.instance); waited++) {
+        if (waited >= ms || !tud_mounted()) return false;
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    return tud_hid_n_report(r.instance, r.id, r.data, r.len);
+}
+
+// Sends the queued reports, keys first. A key report waits for the host (which polls
+// every 1-10 ms) for as long as it's attached, so a key-up is never lost. A vendor
+// report waits up to 20 ms and is then dropped, so while nobody reads them the queue
+// still moves and the keys never wait behind it.
 void sender(void *) {
     Report r;
     for (;;) {
-        xQueueReceive(out_queue, &r, portMAX_DELAY);
-        if (!tud_mounted()) continue;
-        int waited = 0;
-        while (!tud_hid_n_ready(r.instance) && waited < 100) {
-            vTaskDelay(pdMS_TO_TICKS(1));
-            waited++;
+        xSemaphoreTake(queued, portMAX_DELAY);
+        if (xQueueReceive(key_queue, &r, 0) == pdTRUE) {
+            // Never lose a key report while attached: a lost key-up leaves the key held,
+            // and the host repeats it (volume slides to 0).
+            while (tud_mounted() && !send_report(r, 1000)) {
+            }
+        } else if (xQueueReceive(vendor_queue, &r, 0) == pdTRUE) {
+            if (tud_mounted() && !send_report(r, 20)) dropped_reports++;
         }
-        if (tud_hid_n_ready(r.instance)) tud_hid_n_report(r.instance, r.id, r.data, r.len);
     }
 }
 
@@ -108,15 +130,16 @@ int log_vprintf(const char *fmt, va_list ap) {
     if (xPortInIsrContext()) return n;
     taskENTER_CRITICAL(&log_mux);
     // Copy out under the lock, send outside it (a queue send can't run in a critical section).
-    char lines[4][DS_HID_LOG_LEN];
-    size_t lens[4];
+    // Always the full 63 bytes, zero-padded: Windows drops a shorter report, so every
+    // line under 63 characters (and the tail of every longer one) went missing there.
+    char lines[4][DS_HID_LOG_LEN] = {};
     int count = 0;
     for (size_t i = 0; i < len; i++) {
         const char c = buf[i];
         if (c == '\n' || c == '\r' || log_len == DS_HID_LOG_LEN) {
             if (log_len && count < 4) {
                 memcpy(lines[count], log_line, log_len);
-                lens[count++] = log_len;
+                count++;
             }
             log_len = 0;
             if (c == '\n' || c == '\r') continue;
@@ -124,7 +147,7 @@ int log_vprintf(const char *fmt, va_list ap) {
         log_line[log_len++] = c;
     }
     taskEXIT_CRITICAL(&log_mux);
-    for (int i = 0; i < count; i++) queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], lens[i]);
+    for (int i = 0; i < count; i++) queue_report(HID_INSTANCE_VENDOR, DS_RID_LOG, lines[i], DS_HID_LOG_LEN);
     return n;
 }
 
@@ -144,8 +167,10 @@ const char *strings[STR_COUNT] = {
 
 esp_err_t start(RequestHandler on_request) {
     request_handler = on_request;
-    out_queue = xQueueCreate(32, sizeof(Report));
-    if (!out_queue) return ESP_ERR_NO_MEM;
+    key_queue = xQueueCreate(8, sizeof(Report));
+    vendor_queue = xQueueCreate(32, sizeof(Report));
+    queued = xSemaphoreCreateCounting(40, 0);
+    if (!key_queue || !vendor_queue || !queued) return ESP_ERR_NO_MEM;
     uart_vprintf = esp_log_set_vprintf(log_vprintf);
     if (xTaskCreate(sender, "usb_tx", 3072, nullptr, 5, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
 
@@ -181,6 +206,8 @@ void press_key(uint16_t usage) {
 }
 
 bool mounted() { return tud_mounted(); }
+
+uint32_t dropped() { return dropped_reports; }
 
 Level level() {
     Level l;

@@ -13,7 +13,7 @@ their own PIDs.
 
 | Interface | What |
 | --- | --- |
-| USB audio (UAC2) | A 48 kHz stereo speaker called "Deskstrate", with volume and mute. The host's volume and mute come to the device as UAC2 control requests; the device applies them as gain. |
+| USB audio (UAC2) | A 48 kHz stereo speaker called "Deskstrate", with volume and mute. The host's volume and mute come to the device as UAC control requests. The device passes the stream on untouched and reports the level, which is applied downstream. |
 | HID: Consumer Control | Report ID 1, in, 2 bytes: one 16-bit usage, 0 = released. Volume up `E9`, down `EA`, mute `E2`, play/pause `CD`. The OS handles these itself, like a keyboard's media keys. |
 | HID: vendor, usage page `0xFF44` | Report IDs 2–5 below. Only the Deskstrate daemon opens it. |
 

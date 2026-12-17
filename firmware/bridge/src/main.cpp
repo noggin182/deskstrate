@@ -53,8 +53,19 @@ extern "C" void app_main(void) {
     ota_pull::confirm_boot(err == ESP_OK);
     status_led::set_ready();
 
-    for (;;) {
+    // While audio flows, a stream summary every 5 s (integers only: a float log from the
+    // audio task once stopped every later log): loops, frames in, frames played on I2S,
+    // short reads, filling-up loops, peak (24-bit units), dropped vendor reports.
+    for (int i = 1;; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
         udp::report_level();
+        if (i % 50 == 0) {
+            const audio::Stats st = audio::stats();
+            if (audio_err != ESP_OK || st.frames || st.shorts) {
+                ESP_LOGI(TAG, "%sl%u in%u i2s%u sh%u id%u pk%d dr%u", audio_err == ESP_OK ? "" : "NO AUDIO ",
+                         (unsigned)st.loops / 5, (unsigned)st.frames / 5, (unsigned)st.played / 5,
+                         (unsigned)st.shorts, (unsigned)st.idle, (int)st.peak, (unsigned)usb::dropped());
+            }
+        }
     }
 }
