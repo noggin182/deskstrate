@@ -30,14 +30,14 @@ by the printed labels, not by position.
 | ID | Type | MAC | Role / firmware | Status |
 | --- | --- | --- | --- | --- |
 | E1 | Feather S3 TFT | `f4:12:fa:59:79:bc` | Deck (`firmware/deck`) | in use |
-| E2 | S3-Zero | `ac:27:6e:cb:3f:54` | Core (`deskstrate`, `firmware/core`) | in use |
-| E3 | S3-Zero | `ac:27:6e:cb:2c:d8` | `esp-bench` (`firmware/bench`; speaker-side bench tests) | in use |
+| E2 | S3-Zero | `ac:27:6e:cb:3f:54` | Today's core box (`deskstrate`, `firmware/core`); the 426 replaces it | in use |
+| E3 | S3-Zero | `ac:27:6e:cb:2c:d8` | `esp-bench` (`firmware/bench`; bench tests) | in use |
 | E4 | S3-Zero | not read yet | spare | unopened |
-| E5 | Super Mini | `d4:05:92:4b:67:d0` | Mac bridge (`deskstrate-bridge`, `firmware/bridge`) | in use |
+| E5 | Super Mini | `d4:05:92:4b:67:d0` | Mac host link prototype (`deskstrate-bridge`, `firmware/bridge`) | in use |
 | E6 | Super Mini | not read yet | spare | unopened |
 | E7 | Super Mini | not read yet | spare | unopened |
 | E8 | XIAO S3 Plus | `44:b1:76:ae:9c:28` | Keyboard ESP (`deskstrate-kb`, `firmware/kb`) | soldered into the keyboard |
-| RP1 | RP2350-Zero | not read yet | sub's USB audio board (planned) | in the post |
+| RP1 | RP2350-Zero | not read yet | Deskstrate Speakers board (planned) | in the post |
 | RP2 | RP2350-Zero | not read yet | spare | in the post |
 | RP3 | RP2350-Zero | not read yet | spare | in the post |
 
