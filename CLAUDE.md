@@ -4,15 +4,16 @@
 
 Several ESP32-S3 boards are plugged in at once and Windows reassigns COM numbers
 when they are replugged. Identify a board by MAC before flashing it, never by
-COM number alone.
+COM number alone. Each board's ID (Z1, S1, ...) is written on it; the full list,
+spares included, is in `docs/boards.md`.
 
 | Board | Firmware | MAC | Last seen on |
 | --- | --- | --- | --- |
-| Core (S3 Mini, `deskstrate`, 192.168.4.44) | `firmware/core` | `ac:27:6e:cb:3f:54` | COM15 |
-| Deck (Feather ESP32-S3 TFT) | `firmware/deck` | `f4:12:fa:59:79:bc` | COM8 |
-| Bench S3 Mini (`esp-bench`) | `firmware/bench` (was `swd_dump`, hub SWD on GPIO1/GPIO2) | `ac:27:6e:cb:2c:d8` | COM16 |
-| Keyboard: XIAO ESP32S3 Plus (`deskstrate-kb`, 192.168.4.108, external antenna, 16MB flash) | `firmware/kb` | `44:b1:76:ae:9c:28` | COM18 |
-| Bridge: S3 Super Mini (HW-747, `deskstrate-bridge`; WS2812 on GPIO48, BAT LED blinks with no battery), for the Mac's dock. Runs TinyUSB, so it has no COM port: hold BOOT while plugging it in to flash it | `firmware/bridge` (until it's flashed: `firmware/kb`, was the keyboard's) | `d4:05:92:4b:67:d0` | COM17 |
+| Z1 Core (S3 Mini, `deskstrate`, 192.168.4.44) | `firmware/core` | `ac:27:6e:cb:3f:54` | COM15 |
+| F1 Deck (Feather ESP32-S3 TFT) | `firmware/deck` | `f4:12:fa:59:79:bc` | COM8 |
+| Z2 Bench S3 Mini (`esp-bench`) | `firmware/bench` (was `swd_dump`, hub SWD on GPIO1/GPIO2) | `ac:27:6e:cb:2c:d8` | COM16 |
+| X1 Keyboard: XIAO ESP32S3 Plus (`deskstrate-kb`, 192.168.4.108, external antenna, 16MB flash) | `firmware/kb` | `44:b1:76:ae:9c:28` | COM18 |
+| S1 Bridge: S3 Super Mini (HW-747, `deskstrate-bridge`; WS2812 on GPIO48, BAT LED blinks with no battery), for the Mac's dock. Runs TinyUSB, so it has no COM port: hold BOOT while plugging it in to flash it | `firmware/bridge` (until it's flashed: `firmware/kb`, was the keyboard's) | `d4:05:92:4b:67:d0` | COM17 |
 
 - Find the ports: `Get-CimInstance Win32_PnPEntity | ? Name -match 'COM\d+'`.
 - Read a MAC: `esptool.py --port COMx --after watchdog_reset read_mac`. A board on
