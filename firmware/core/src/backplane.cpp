@@ -111,8 +111,8 @@ void start() {
     if (err == ESP_OK) err = uart_driver_install(kUart, 512, 256, 0, nullptr, 0);
     if (err == ESP_OK) err = uart_param_config(kUart, &cfg);
     if (err == ESP_OK) err = uart_set_pin(kUart, board::kBackplaneTx, board::kBackplaneRx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-    // The shared answer line idles high through the 4.7k on the board; the internal
-    // pull-up keeps it quiet with no links wired.
+    // No resistor on the shared answer line: this internal pull-up and each link's
+    // keep it high (enough at 115200 baud).
     if (err == ESP_OK) err = gpio_pullup_en(board::kBackplaneRx);
     if (err != ESP_OK || xTaskCreate(task, "backplane", 3072, nullptr, 5, nullptr) != pdPASS) {
         ESP_LOGE(TAG, "not started: %s", esp_err_to_name(err));

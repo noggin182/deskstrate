@@ -27,7 +27,7 @@ inline constexpr gpio_num_t kMediaSwclk = GPIO_NUM_6;
 inline constexpr gpio_num_t kMediaSwdio = GPIO_NUM_4;
 
 // The backplane UART to the host links (backplane.h): TX to every link's RX; RX from
-// every link's open-drain TX, with a 4.7k pull-up to 3.3 V.
+// every link's open-drain TX, internal pull-ups only (115200 baud).
 inline constexpr gpio_num_t kBackplaneTx = GPIO_NUM_43;
 inline constexpr gpio_num_t kBackplaneRx = GPIO_NUM_44;
 

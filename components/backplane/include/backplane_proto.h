@@ -2,8 +2,10 @@
  * The backplane: one shared UART between the brain (today: the core) and the host links.
  *
  * Wiring: the brain's TX goes to every host link's RX. Every host link's TX goes to the
- * brain's RX, open-drain, with one pull-up (4.7k to 3.3 V) at the brain, so an idle link
- * lets go of the wire. Plus a common ground. 1 Mbaud, 8N1.
+ * brain's RX, open-drain, so an idle link lets go of the wire. No resistor: the internal
+ * pull-ups (brain RX plus each link's TX) are enough at this speed on short wires. Plus a
+ * common ground. 115200 baud, 8N1: the traffic is only kvm_proto state, so speed buys
+ * nothing, and a full frame still takes only ~3 ms.
  *
  * The brain is the only one that starts a conversation. It sends a frame to one host
  * link (by address), and only that link answers, at once, with exactly one frame. A
@@ -20,13 +22,13 @@
 
 #include <stdint.h>
 
-#define BP_BAUD         1000000u
+#define BP_BAUD         115200u
 #define BP_SOF          0xA5u
 #define BP_ADDR_ALL     '*'
 #define BP_REPLY(addr)  ((uint8_t)((addr) | 0x20u)) /* 'M' -> 'm' */
 #define BP_MAX_PAYLOAD  32u
 #define BP_MAX_FRAME    (BP_MAX_PAYLOAD + 4u)
-#define BP_REPLY_MS     3u  /* the brain waits this long for an answer */
+#define BP_REPLY_MS     10u /* the brain waits this long for an answer */
 
 /* CRC-8, polynomial 0x07, init 0. */
 static inline uint8_t bp_crc8(uint8_t crc, const uint8_t *p, unsigned n) {

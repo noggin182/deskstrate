@@ -130,7 +130,7 @@ DDC buses confirmed by a monitor answering on them. The status LED is the board'
 | I2S in from the PC's host link (its GPIO 6) | GPIO8 |
 | I2S mix out (to the DAC's DIN) | GPIO13 |
 | Backplane UART TX (to every host link's RX) | GPIO43 (TX) |
-| Backplane UART RX (from the host links' open-drain TX, 4.7 k pull-up to 3.3 V) | GPIO44 (RX) |
+| Backplane UART RX (from the host links' open-drain TX, internal pull-ups, no resistor) | GPIO44 (RX) |
 
 DDC, per line: GPIO -> BSS138 LV, HV -> 4.7 k to 5 V -> 100 R -> HDMI pin 16
 (SDA) / 15 (SCL); GND -> pin 17. Never power the shifter from HDMI pin 18.
@@ -156,11 +156,11 @@ While sound flows it logs frames per second, gaps and peaks every 5 s.
 
 ## Backplane
 
-The core polls the host links (`firmware/bridge`) over one shared UART, 1 Mbaud
+The core polls the host links (`firmware/bridge`) over one shared UART, 115200 baud
 (`components/backplane`, `src/backplane.cpp`). Every STATE it publishes also goes to the
 links; a deck or keyboard `KV` step for the Mac or PC goes to that host's link; a
 REQUEST in a link's answer is handled like one from UDP. Wiring: core TX (43) to every
-link's backplane RX; every link's backplane TX to core RX (44), with one 4.7 k pull-up to
-3.3 V; common ground. With no links wired the core just logs nothing (a link that stops
+link's backplane RX; every link's backplane TX to core RX (44), no resistor (the internal pull-ups hold it high);
+common ground. With no links wired the core just logs nothing (a link that stops
 answering for 1 s is logged as down).
 

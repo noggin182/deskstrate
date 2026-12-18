@@ -89,9 +89,11 @@ esp_err_t start() {
     esp_err_t err = uart_driver_install(kUart, 512, 256, 16, &events, 0);
     if (err == ESP_OK) err = uart_param_config(kUart, &cfg);
     if (err == ESP_OK) err = uart_set_pin(kUart, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-    // Open-drain: between answers the shared wire belongs to the other links. The RX
-    // pull-up keeps a floating input quiet when the brain isn't wired up.
+    // Open-drain: between answers the shared wire belongs to the other links. Its
+    // internal pull-up adds to the brain's (no resistor on the wire). The RX pull-up
+    // keeps a floating input quiet when the brain isn't wired up.
     if (err == ESP_OK) err = gpio_od_enable(static_cast<gpio_num_t>(tx));
+    if (err == ESP_OK) err = gpio_pullup_en(static_cast<gpio_num_t>(tx));
     if (err == ESP_OK) err = gpio_pullup_en(static_cast<gpio_num_t>(rx));
     if (err == ESP_OK) err = uart_set_rx_timeout(kUart, 2);  // 2 symbols idle ends a burst
     if (err != ESP_OK) return err;
