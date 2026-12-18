@@ -15,6 +15,7 @@
 #include "backplane.h"
 #include "kvm_server.h"
 #include "mixer.h"
+#include "pin_guard.h"
 #include "log_ring.h"
 #include "monitors.h"
 #include "ota.h"
@@ -73,12 +74,18 @@ extern "C" void app_main(void) {
         status_led::set_fault(status_led::kFaultStartup, true);
     }
 
-    const esp_err_t mix_err = mixer::start();
-    if (mix_err != ESP_OK) ESP_LOGE(TAG, "mixer not started: %s", esp_err_to_name(mix_err));
+    // New breadboard pins: drive them only if nothing else does (pin_guard.h).
+    pin_guard::report_railed();
+    const bool i2s_ok = pin_guard::floating(board::kI2sBclk, "I2S BCLK") & pin_guard::floating(board::kI2sWs, "I2S WS");
+    const bool bp_ok = pin_guard::floating(board::kBackplaneTx, "backplane TX");
+    if (i2s_ok) {
+        const esp_err_t mix_err = mixer::start();
+        if (mix_err != ESP_OK) ESP_LOGE(TAG, "mixer not started: %s", esp_err_to_name(mix_err));
+    }
     monitors::start();
     hubs::start();
     if (err == ESP_OK) kvm_server::start();
-    backplane::start();  // the host links (after kvm_server, which it hands their REQUESTs to)
+    if (bp_ok) backplane::start();  // the host links (after kvm_server, which it hands their REQUESTs to)
 
     if (err == ESP_OK) {
         err = web_start(kHostname);

@@ -124,11 +124,10 @@ DDC buses confirmed by a monitor answering on them. The status LED is the board'
 | HID hub (hub 1) SWCLK / SWDIO | GPIO1 / GPIO5 |
 | Media hub (hub 2) SWCLK / SWDIO | GPIO6 / GPIO4 |
 | Status LED (on-board WS2812) | GPIO21 |
-| I2S BCLK (to the host links' GPIO 4 and the DAC's BCK) | GPIO3 |
-| I2S WS (to the host links' GPIO 5 and the DAC's LCK) | GPIO2 |
-| I2S in from the Mac's host link (its GPIO 6) | GPIO7 |
-| I2S in from the PC's host link (its GPIO 6) | GPIO8 |
-| I2S mix out (to the DAC's DIN) | GPIO13 |
+| TDM BCLK (to every host link) | GPIO3 |
+| TDM WS (to every host link) | GPIO2 |
+| TDM data in (one wire shared by the host links) | GPIO7 |
+| Never driven: on the breadboard's DDC shifter rails (GND, 3.3 V) | GPIO8, GPIO13 |
 | Backplane UART TX (to every host link's RX) | GPIO43 (TX) |
 | Backplane UART RX (from the host links' open-drain TX, internal pull-ups, no resistor) | GPIO44 (RX) |
 
@@ -148,11 +147,17 @@ menuconfig, Deskstrate core:
 
 ## Mixer
 
-The core is the I2S master for the host links (`src/mixer.cpp`): 48 kHz, 32-bit slots,
-24-bit audio. I2S0 drives BCLK/WS, reads the Mac link and writes the mix to a PCM5100;
-I2S1 is a slave on the same clocks and reads the PC link. Each host's volume (its level in
-STATE, 0-100 % of the links' -96..0 dB range) is applied in the mix; unknown = full level.
-While sound flows it logs frames per second, gaps and peaks every 5 s.
+The core is the TDM master for the host links (`src/mixer.cpp`): 48 kHz, 4 x 32-bit slots,
+24-bit audio, BCLK 6.144 MHz, Philips framing (WS low for slots 0-1, high for 2-3). The links
+share one data wire: Mac in slots 0-1, PC in 2-3, each letting go of the wire outside its
+slots. Each host's volume (its level in STATE, 0-100 % of the links' -96..0 dB range) is
+applied in the mix; unknown = full level. The mix isn't sent anywhere yet (it will go to
+the Speakers over USB).
+
+At boot `src/pin_guard.cpp` checks each new breadboard pin before driving it (it must read
+0 with only the pull-down and 1 with only the pull-up). A pin that is held instead is left
+alone and its feature stays off; GPIO8 and GPIO13 are only read and reported. Results are
+in `/api/log` under the `pins` tag.
 
 ## Backplane
 

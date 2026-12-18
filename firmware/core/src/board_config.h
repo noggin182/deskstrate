@@ -31,14 +31,16 @@ inline constexpr gpio_num_t kMediaSwdio = GPIO_NUM_4;
 inline constexpr gpio_num_t kBackplaneTx = GPIO_NUM_43;
 inline constexpr gpio_num_t kBackplaneRx = GPIO_NUM_44;
 
-// I2S (mixer.h): the brain is the master. BCLK and WS go to both host links and the
-// DAC (PCM5100 BCK / LCK); each link's data comes in on its own pin; the mix goes to
-// the DAC's DIN. GPIO3 is a strapping pin, so it carries BCLK, which only we drive.
+// I2S (mixer.h): the brain is the TDM master. BCLK and WS go to every host link; the
+// links share one data wire into the brain, each in its own slots (Mac 0-1, PC 2-3).
+// GPIO3 is a strapping pin, so it carries BCLK, which only we drive.
 inline constexpr gpio_num_t kI2sBclk = GPIO_NUM_3;
 inline constexpr gpio_num_t kI2sWs = GPIO_NUM_2;
-inline constexpr gpio_num_t kI2sMacIn = GPIO_NUM_7;
-inline constexpr gpio_num_t kI2sPcIn = GPIO_NUM_8;
-inline constexpr gpio_num_t kI2sOut = GPIO_NUM_13;
+inline constexpr gpio_num_t kI2sTdmIn = GPIO_NUM_7;
+
+// NEVER drive these: on the breadboard GPIO8 sits on the DDC shifter's GND rail and
+// GPIO13 on its 3.3 V rail. pin_guard checks them at boot and leaves them as plain inputs.
+inline constexpr gpio_num_t kRailedPins[] = {GPIO_NUM_8, GPIO_NUM_13};
 
 // The board's own WS2812 RGB LED is the status LED (status_led.h).
 inline constexpr gpio_num_t kStatusLed = GPIO_NUM_21;
