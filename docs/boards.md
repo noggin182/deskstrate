@@ -14,13 +14,13 @@ for an RP2350, its unique flash ID), never by COM number: Windows reassigns thos
 
 ## Types
 
-| Letter | Board | Chip / memory | Onboard RGB | Notes |
-| --- | --- | --- | --- | --- |
-| Z | diymore "ESP32-S3 Mini", blue, a copy of Waveshare's ESP32-S3-Zero | S3FH4R2: 4 MB flash, 2 MB PSRAM | WS2812, GPIO 21 | ME6217 800 mA LDO, pads 14-16 underneath |
-| S | diymore ESP32-S3 Super Mini, black, HW-747 V0.0.2 | 4 MB flash, 2 MB PSRAM (per the listing) | WS2812, GPIO 48 | Li-ion charger (B+/B- pads, BAT LED blinks with no battery), GPIO 33-48 pads underneath |
-| X | Seeed XIAO ESP32-S3 Plus | 16 MB flash, 8 MB PSRAM | none | external antenna |
-| F | Adafruit Feather ESP32-S3 TFT | 4 MB flash, 2 MB PSRAM | NeoPixel | built-in 240x135 TFT |
-| R | Waveshare RP2350-Zero | RP2350, 2 MB flash | WS2812 | USB-C |
+| Letter | Board | Chip / memory | Onboard RGB | Headers | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Z | diymore "ESP32-S3 Mini", blue, a copy of Waveshare's ESP32-S3-Zero | S3FH4R2: 4 MB flash, 2 MB PSRAM | WS2812, GPIO 21 | soldered | ME6217 800 mA LDO, pads 14-16 underneath |
+| S | diymore ESP32-S3 Super Mini, black, HW-747 V0.0.2 | 4 MB flash, 2 MB PSRAM (per the listing) | WS2812, GPIO 48 | none (pads only) | Li-ion charger (B+/B- pads, BAT LED blinks with no battery), GPIO 33-48 pads underneath |
+| X | Seeed XIAO ESP32-S3 Plus | 16 MB flash, 8 MB PSRAM | none | n/a (soldered into the keyboard) | external antenna |
+| F | Adafruit Feather ESP32-S3 TFT | 4 MB flash, 2 MB PSRAM | NeoPixel | soldered | built-in 240x135 TFT |
+| R | Waveshare RP2350-Zero | RP2350, 2 MB flash | WS2812 | none (bought without) | USB-C |
 
 Z and S boards have the same GPIO numbers but different edge layouts: wire them
 by the printed labels, not by position.
