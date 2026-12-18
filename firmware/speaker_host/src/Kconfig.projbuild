@@ -1,0 +1,35 @@
+menu "Deskstrate speaker host"
+
+    comment "I2S: this board is the clock master for the bridge and the ADC"
+
+    config SPEAKER_I2S_BCLK_GPIO
+        int "BCLK out GPIO (to the bridge's GPIO 4 and the ADC's BCK)"
+        range 0 48
+        default 4
+
+    config SPEAKER_I2S_WS_GPIO
+        int "WS (LRCLK) out GPIO (to the bridge's GPIO 5 and the ADC's LRCK)"
+        range 0 48
+        default 5
+
+    config SPEAKER_MAC_DIN_GPIO
+        int "Mac audio in GPIO (from the bridge's GPIO 6, its data out)"
+        range 0 48
+        default 6
+
+    config SPEAKER_ADC_DIN_GPIO
+        int "Line-in audio GPIO (from the PCM1808's DOUT)"
+        range 0 48
+        default 7
+
+    config SPEAKER_MCLK_GPIO
+        int "MCLK out GPIO (12.288 MHz, to the PCM1808's SCKI), -1 for none"
+        range -1 48
+        default 8
+
+    config SPEAKER_DAC_DOUT_GPIO
+        int "Mix out GPIO (to the DAC's DIN), -1 for none"
+        range -1 48
+        default 9
+
+endmenu

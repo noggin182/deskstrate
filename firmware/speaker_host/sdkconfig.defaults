@@ -1,0 +1,10 @@
+# Console on the native USB Serial/JTAG port.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_LOG_COLORS=n
+
+# 4MB flash, default single-app table. nvs stays at 0x9000, so Wi-Fi credentials stored
+# by an earlier image survive (this firmware doesn't use Wi-Fi yet).
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+# 1 ms tick, as on the bridge: the audio loop moves 1 ms at a time.
+CONFIG_FREERTOS_HZ=1000
