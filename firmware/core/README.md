@@ -124,6 +124,11 @@ DDC buses confirmed by a monitor answering on them. The status LED is the board'
 | HID hub (hub 1) SWCLK / SWDIO | GPIO1 / GPIO5 |
 | Media hub (hub 2) SWCLK / SWDIO | GPIO6 / GPIO4 |
 | Status LED (on-board WS2812) | GPIO21 |
+| I2S BCLK (to the host links' GPIO 4 and the DAC's BCK) | GPIO3 |
+| I2S WS (to the host links' GPIO 5 and the DAC's LCK) | GPIO2 |
+| I2S in from the Mac's host link (its GPIO 6) | GPIO7 |
+| I2S in from the PC's host link (its GPIO 6) | GPIO8 |
+| I2S mix out (to the DAC's DIN) | GPIO13 |
 | Backplane UART TX (to every host link's RX) | GPIO43 (TX) |
 | Backplane UART RX (from the host links' open-drain TX, 4.7 k pull-up to 3.3 V) | GPIO44 (RX) |
 
@@ -140,6 +145,14 @@ menuconfig, Deskstrate core:
   boot, so you can follow them with a meter before I2C starts.
 - `DESKSTRATE_SWD_BRINGUP` logs each hub's SW-DP IDCODE and selection state once
   at boot. Read-only.
+
+## Mixer
+
+The core is the I2S master for the host links (`src/mixer.cpp`): 48 kHz, 32-bit slots,
+24-bit audio. I2S0 drives BCLK/WS, reads the Mac link and writes the mix to a PCM5100;
+I2S1 is a slave on the same clocks and reads the PC link. Each host's volume (its level in
+STATE, 0-100 % of the links' -96..0 dB range) is applied in the mix; unknown = full level.
+While sound flows it logs frames per second, gaps and peaks every 5 s.
 
 ## Backplane
 

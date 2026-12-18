@@ -13,6 +13,7 @@
 #include "hubs.h"
 #include "kvm_proto.h"
 #include "lwip/sockets.h"
+#include "mixer.h"
 #include "monitors.h"
 
 namespace kvm_server {
@@ -40,6 +41,7 @@ void expire_levels() {
         if (levels[h][0] == KVM_UNKNOWN || now - level_at[h] < pdMS_TO_TICKS(KVM_LEVEL_EXPIRE_MS)) continue;
         ESP_LOGI(TAG, "%s volume expired", h == KVM_LEVEL_PC ? "PC" : "Mac");
         memset(levels[h], KVM_UNKNOWN, KVM_LEVEL_LEN);
+        mixer::set_level(h, -1, false);
     }
 }
 
@@ -204,6 +206,7 @@ void handle_request(const kvm_msg_t &req, const sockaddr_in *from) {
         if (req.level[h][0] == KVM_UNKNOWN) continue;
         memcpy(levels[h], req.level[h], KVM_LEVEL_LEN);
         level_at[h] = xTaskGetTickCount();
+        if (kvm_level_valid(levels[h])) mixer::set_level(h, kvm_level_get(levels[h]), kvm_level_muted(levels[h]));
     }
     const int sleep = kvm_request_sleep(req.b);  // -1: no slots (a volume report or a STATE query)
     if (sleep >= 0) {

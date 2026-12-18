@@ -31,6 +31,15 @@ inline constexpr gpio_num_t kMediaSwdio = GPIO_NUM_4;
 inline constexpr gpio_num_t kBackplaneTx = GPIO_NUM_43;
 inline constexpr gpio_num_t kBackplaneRx = GPIO_NUM_44;
 
+// I2S (mixer.h): the brain is the master. BCLK and WS go to both host links and the
+// DAC (PCM5100 BCK / LCK); each link's data comes in on its own pin; the mix goes to
+// the DAC's DIN. GPIO3 is a strapping pin, so it carries BCLK, which only we drive.
+inline constexpr gpio_num_t kI2sBclk = GPIO_NUM_3;
+inline constexpr gpio_num_t kI2sWs = GPIO_NUM_2;
+inline constexpr gpio_num_t kI2sMacIn = GPIO_NUM_7;
+inline constexpr gpio_num_t kI2sPcIn = GPIO_NUM_8;
+inline constexpr gpio_num_t kI2sOut = GPIO_NUM_13;
+
 // The board's own WS2812 RGB LED is the status LED (status_led.h).
 inline constexpr gpio_num_t kStatusLed = GPIO_NUM_21;
 

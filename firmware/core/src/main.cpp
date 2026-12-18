@@ -14,6 +14,7 @@
 #include "kvm_proto.h"
 #include "backplane.h"
 #include "kvm_server.h"
+#include "mixer.h"
 #include "log_ring.h"
 #include "monitors.h"
 #include "ota.h"
@@ -72,6 +73,8 @@ extern "C" void app_main(void) {
         status_led::set_fault(status_led::kFaultStartup, true);
     }
 
+    const esp_err_t mix_err = mixer::start();
+    if (mix_err != ESP_OK) ESP_LOGE(TAG, "mixer not started: %s", esp_err_to_name(mix_err));
     monitors::start();
     hubs::start();
     if (err == ESP_OK) kvm_server::start();
