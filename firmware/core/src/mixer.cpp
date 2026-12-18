@@ -49,7 +49,7 @@ void task(void *) {
     bool reported = false;
     for (int block = 1;; block++) {
         size_t got = 0;
-        i2s_channel_read(tdm_rx, buf, sizeof buf, &got, 3);  // paced by our own clock
+        i2s_channel_read(tdm_rx, buf, sizeof buf, &got, 30);  // a 10 ms block, paced by our own clock
         if (got < sizeof buf) {
             gaps++;
             memset(reinterpret_cast<uint8_t *>(buf) + got, 0, sizeof buf - got);
