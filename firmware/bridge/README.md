@@ -1,4 +1,19 @@
-# bridge: the Mac's Deskstrate device
+# bridge: a host link (the Mac's or the PC's Deskstrate device)
+
+**Now a host link** (the prototype of the 426's per-host chip; the folder keeps its old
+name for now). One firmware serves every host: the board stores which host it serves and
+where its LED is in NVS (`src/identity.h`). Set them once with a bench build
+(menuconfig, Deskstrate host link: host `M` or `P`, LED GPIO 21 on a blue S3-Zero, 48 on
+a black Super Mini); builds with them blank, like the releases, keep the stored ones.
+The PC's link uses the hostname `deskstrate-link-pc`; the Mac's keeps `deskstrate-bridge`.
+
+**Backplane:** when the brain (today the core) polls it over the shared backplane UART
+(`components/backplane`), kvm_proto goes that way and UDP is ignored; with no backplane
+it falls back to UDP on Wi-Fi as below. Default pins: backplane RX GPIO 1 (from the
+brain's TX), TX GPIO 2 (open-drain, to the brain's RX). I2S as below (4 BCLK, 5 WS,
+6 data out), as a slave to the brain.
+
+The rest of this page describes the original Mac bridge; it all still applies.
 
 An ESP32-S3 Super Mini (HW-747) plugged into the Mac's dock, hostname `deskstrate-bridge`.
 It is the first "Deskstrate" host device (`1209:0001`, `docs/usb-ids.md`): the Mac sees

@@ -12,6 +12,7 @@
 #include "esp_log.h"
 #include "hubs.h"
 #include "kvm_proto.h"
+#include "backplane.h"
 #include "kvm_server.h"
 #include "log_ring.h"
 #include "monitors.h"
@@ -74,6 +75,7 @@ extern "C" void app_main(void) {
     monitors::start();
     hubs::start();
     if (err == ESP_OK) kvm_server::start();
+    backplane::start();  // the host links (after kvm_server, which it hands their REQUESTs to)
 
     if (err == ESP_OK) {
         err = web_start(kHostname);

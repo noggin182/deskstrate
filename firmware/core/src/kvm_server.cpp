@@ -4,9 +4,11 @@
 #include <cstring>
 
 #include "ddc.h"
+#include "backplane.h"
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "hubs.h"
 #include "kvm_proto.h"
@@ -20,6 +22,7 @@ namespace {
 const char *TAG = "kvm";
 
 int sock = -1;
+QueueHandle_t submitted = nullptr;  // kvm_msg_t REQUESTs from the backplane
 uint8_t last[KVM_SLOTS] = {KVM_UNKNOWN, KVM_UNKNOWN, KVM_UNKNOWN, KVM_UNKNOWN};  // last STATE sent
 uint8_t last_levels[KVM_LEVELS][KVM_LEVEL_LEN];  // their volume fields
 bool sent_once = false;
@@ -104,12 +107,18 @@ void snapshot(uint8_t b[KVM_SLOTS]) {
     }
 }
 
-void send_state(const uint8_t b[KVM_SLOTS], const uint8_t lv[KVM_LEVELS][KVM_LEVEL_LEN], const sockaddr_in &to) {
+kvm_msg_t kvm_msg_state(const uint8_t b[KVM_SLOTS], const uint8_t lv[KVM_LEVELS][KVM_LEVEL_LEN]) {
     kvm_msg_t msg = kvm_msg(KVM_STATE, b);
     memcpy(msg.level, lv, sizeof msg.level);
+    return msg;
+}
+
+void send_state(const uint8_t b[KVM_SLOTS], const uint8_t lv[KVM_LEVELS][KVM_LEVEL_LEN], const sockaddr_in &to) {
+    const kvm_msg_t msg = kvm_msg_state(b, lv);
     uint8_t raw[KVM_MAX_LEN];
     const unsigned n = kvm_encode(&msg, raw);
     sendto(sock, raw, n, 0, reinterpret_cast<const sockaddr *>(&to), sizeof to);
+    if (to.sin_addr.s_addr == htonl(INADDR_BROADCAST)) backplane::send(msg);
 }
 
 sockaddr_in broadcast_addr() {
@@ -188,7 +197,8 @@ void apply_hub(int hub, uint8_t want) {
     if (err != ESP_OK) ESP_LOGW(TAG, "hub %d: switch failed: %s", hub, esp_err_to_name(err));
 }
 
-void handle_request(const kvm_msg_t &req, const sockaddr_in &from) {
+// from is null for a REQUEST from the backplane.
+void handle_request(const kvm_msg_t &req, const sockaddr_in *from) {
     // A host reporting its volume: keep it, and restart its expiry.
     for (int h = 0; h < KVM_LEVELS; h++) {
         if (req.level[h][0] == KVM_UNKNOWN) continue;
@@ -197,8 +207,8 @@ void handle_request(const kvm_msg_t &req, const sockaddr_in &from) {
     }
     const int sleep = kvm_request_sleep(req.b);  // -1: no slots (a volume report or a STATE query)
     if (sleep >= 0) {
-        char ip[16];
-        inet_ntoa_r(from.sin_addr, ip, sizeof ip);
+        char ip[16] = "backplane";
+        if (from) inet_ntoa_r(from->sin_addr, ip, sizeof ip);
         ESP_LOGI(TAG, "REQUEST %.4s from %s", reinterpret_cast<const char *>(req.b), ip);
         if (!sleep && asleep()) woke = true;
         set_asleep(sleep);
@@ -213,7 +223,11 @@ void handle_request(const kvm_msg_t &req, const sockaddr_in &from) {
     // Broadcast any change, then send the current STATE straight back so the requester
     // sees its answer (or that nothing changed) without waiting for a heartbeat.
     publish_state();
-    send_state(last, last_levels, from);
+    if (from) {
+        send_state(last, last_levels, *from);
+    } else {
+        backplane::send(kvm_msg_state(last, last_levels));
+    }
 }
 
 void server_task(void *) {
@@ -223,7 +237,11 @@ void server_task(void *) {
         socklen_t from_len = sizeof from;
         const int n = recvfrom(sock, buf, sizeof buf, 0, reinterpret_cast<sockaddr *>(&from), &from_len);
         kvm_msg_t req;
-        if (n > 0 && kvm_decode(buf, n, KVM_REQUEST, &req)) handle_request(req, from);
+        if (n > 0 && kvm_decode(buf, n, KVM_REQUEST, &req)) handle_request(req, &from);
+        // A volume step for a host (from the deck or keyboard): its host link turns it
+        // into a media key.
+        if (n > 0 && kvm_decode(buf, n, KVM_VOLUME, &req)) backplane::send(req);
+        while (submitted && xQueueReceive(submitted, &req, 0) == pdTRUE) handle_request(req, nullptr);
         // Anything else is our own STATE broadcast echoed back, or not for us.
         guest_power();
         publish_state();
@@ -232,7 +250,12 @@ void server_task(void *) {
 
 }  // namespace
 
+void submit(const kvm_msg_t &req) {
+    if (submitted) xQueueSend(submitted, &req, 0);
+}
+
 void start() {
+    submitted = xQueueCreate(8, sizeof(kvm_msg_t));
     sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
     if (sock < 0) {
         ESP_LOGE(TAG, "socket: errno %d", errno);
@@ -240,7 +263,7 @@ void start() {
     }
     const int yes = 1;
     setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &yes, sizeof yes);
-    timeval tv = {.tv_sec = 0, .tv_usec = 100 * 1000};  // wake up for change checks
+    timeval tv = {.tv_sec = 0, .tv_usec = 20 * 1000};  // wake up for change checks and the backplane
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 
     sockaddr_in addr = {};

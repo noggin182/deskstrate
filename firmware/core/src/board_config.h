@@ -9,7 +9,8 @@ namespace board {
 // diymore ESP32-S3 Mini (Waveshare ESP32-S3-Zero layout).
 // Chip confirmed: ESP32-S3FH4R2 (4MB flash, 2MB PSRAM).
 // Pins below VERIFIED on the wired core (confirmed 2026-10-26).
-// Avoid 0 (BOOT), 3/45/46 (strapping), 19/20 (USB), 43/44 (console), 21 (RGB LED, the status LED).
+// Avoid 0 (BOOT), 3/45/46 (strapping), 19/20 (USB), 21 (RGB LED, the status LED). 43/44 (TX/RX)
+// are free for the backplane: the console is on USB Serial/JTAG.
 inline constexpr const char *kName = "ESP32-S3 Mini";
 
 // DDC1 is SDA 11 / SCL 12 (the reverse of DDC2's order): an I2C scan found the monitor
@@ -24,6 +25,11 @@ inline constexpr gpio_num_t kHidSwclk = GPIO_NUM_1;
 inline constexpr gpio_num_t kHidSwdio = GPIO_NUM_5;
 inline constexpr gpio_num_t kMediaSwclk = GPIO_NUM_6;
 inline constexpr gpio_num_t kMediaSwdio = GPIO_NUM_4;
+
+// The backplane UART to the host links (backplane.h): TX to every link's RX; RX from
+// every link's open-drain TX, with a 4.7k pull-up to 3.3 V.
+inline constexpr gpio_num_t kBackplaneTx = GPIO_NUM_43;
+inline constexpr gpio_num_t kBackplaneRx = GPIO_NUM_44;
 
 // The board's own WS2812 RGB LED is the status LED (status_led.h).
 inline constexpr gpio_num_t kStatusLed = GPIO_NUM_21;
