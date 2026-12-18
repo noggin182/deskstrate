@@ -10,6 +10,7 @@ USB hubs switch over SWD.
 | `firmware/deck` | Desk unit (Feather ESP32-S3 TFT + NeoKeys). Screen and keys; client of the core. `deskstrate-deck` |
 | `firmware/kb` | XIAO ESP32S3 Plus inside the keyboard: Wi-Fi and a UART to the keyboard's STM32, asleep off USB. `deskstrate-kb` |
 | `firmware/bridge` | S3 Super Mini on the Mac's dock: a "Deskstrate" USB speaker + HID device that passes `kvm_proto` between the Mac and UDP 18200 (the Mac's VPN blocks the LAN), and plays the Mac's sound out over I2S. `deskstrate-bridge` |
+| `firmware/speaker_host` | Speaker-side ESP32-S3: I2S clock master for the bridge and the PCM1808 line-in ADC, mixes the two and plays the mix to an I2S DAC. First version: no Wi-Fi or OTA yet, not built in CI |
 | `firmware/keyboard` | QMK for the Keychron Q3 Max (UK ISO): our keymap and link code on top of Keychron's fork, plus the VIA definition |
 | `host` | Host daemons for the PC (Windows service) and the Mac (LaunchAgent, through the bridge on its dock): display layout, wake on switch, the desk's sleep (DDC standby on their own input), volume from the keyboard's Fn+knob, and their own volume for the deck |
 | `components/kvm_proto` | UDP wire format shared by core, deck, kb and the host daemons |
