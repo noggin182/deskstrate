@@ -1,11 +1,29 @@
-menu "Deskstrate bridge"
+menu "Deskstrate host link"
+
+    config DESKSTRATE_HOSTLINK_HOST
+        string "Host this link serves: M (Mac) or P (PC); blank keeps the stored one"
+        default ""
+        help
+            Stored in NVS the first time a build with it set runs; builds with it blank
+            (such as the releases) keep the stored one. Mac on a board that never had one.
+
+    config DESKSTRATE_HOSTLINK_BACKPLANE_RX_GPIO
+        int "Backplane UART RX GPIO (from the brain's TX), -1 for none"
+        range -1 48
+        default 1
+
+    config DESKSTRATE_HOSTLINK_BACKPLANE_TX_GPIO
+        int "Backplane UART TX GPIO (open-drain, to the brain's RX), -1 for none"
+        range -1 48
+        default 2
 
     config DESKSTRATE_BRIDGE_LED_GPIO
-        int "Status LED (WS2812) GPIO, -1 for none"
-        range -1 48
-        default 48
+        int "Status LED (WS2812) GPIO, -1 for none, -2 keeps the stored one"
+        range -2 48
+        default -2
         help
-            GPIO48 on an S3 Super Mini (HW-747); GPIO21 on an S3 Mini or S3-Zero.
+            GPIO48 on an S3 Super Mini (HW-747); GPIO21 on an S3 Mini or S3-Zero. Stored
+            in NVS like the host letter; 48 on a board that never had one.
 
     config DESKSTRATE_BRIDGE_VOLUME_MIN_DB
         int "Speaker volume range: lowest level, in dB below full"

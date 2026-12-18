@@ -124,6 +124,12 @@ DDC buses confirmed by a monitor answering on them. The status LED is the board'
 | HID hub (hub 1) SWCLK / SWDIO | GPIO1 / GPIO5 |
 | Media hub (hub 2) SWCLK / SWDIO | GPIO6 / GPIO4 |
 | Status LED (on-board WS2812) | GPIO21 |
+| TDM BCLK (to every host link) | GPIO3 |
+| TDM WS (to every host link) | GPIO2 |
+| TDM data in (one wire shared by the host links) | GPIO7 |
+| Never driven: on the breadboard's DDC shifter rails (GND, 3.3 V) | GPIO8, GPIO13 |
+| Backplane UART TX (to every host link's RX) | GPIO43 (TX) |
+| Backplane UART RX (from the host links' open-drain TX, internal pull-ups, no resistor) | GPIO44 (RX) |
 
 DDC, per line: GPIO -> BSS138 LV, HV -> 4.7 k to 5 V -> 100 R -> HDMI pin 16
 (SDA) / 15 (SCL); GND -> pin 17. Never power the shifter from HDMI pin 18.
@@ -138,3 +144,28 @@ menuconfig, Deskstrate core:
   boot, so you can follow them with a meter before I2C starts.
 - `DESKSTRATE_SWD_BRINGUP` logs each hub's SW-DP IDCODE and selection state once
   at boot. Read-only.
+
+## Mixer
+
+The core is the TDM master for the host links (`src/mixer.cpp`): 48 kHz, 4 x 32-bit slots,
+24-bit audio, BCLK 6.144 MHz, Philips framing (WS low for slots 0-1, high for 2-3). The links
+share one data wire: Mac in slots 0-1, PC in 2-3, each letting go of the wire outside its
+slots. Each host's volume (its level in STATE, 0-100 % of the links' -96..0 dB range) is
+applied in the mix; unknown = full level. The mix isn't sent anywhere yet (it will go to
+the Speakers over USB).
+
+At boot `src/pin_guard.cpp` checks each new breadboard pin before driving it (it must read
+0 with only the pull-down and 1 with only the pull-up). A pin that is held instead is left
+alone and its feature stays off; GPIO8 and GPIO13 are only read and reported. Results are
+in `/api/log` under the `pins` tag.
+
+## Backplane
+
+The core polls the host links (`firmware/bridge`) over one shared UART, 115200 baud
+(`components/backplane`, `src/backplane.cpp`). Every STATE it publishes also goes to the
+links; a deck or keyboard `KV` step for the Mac or PC goes to that host's link; a
+REQUEST in a link's answer is handled like one from UDP. Wiring: core TX (43) to every
+link's backplane RX; every link's backplane TX to core RX (44), no resistor (the internal pull-ups hold it high);
+common ground. With no links wired the core just logs nothing (a link that stops
+answering for 1 s is logged as down).
+

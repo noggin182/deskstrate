@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS "main.cpp" "usb.cpp" "usb_desc.c" "audio.cpp" "udp.cpp" "update.cpp"
+    SRCS "main.cpp" "usb.cpp" "usb_desc.c" "audio.cpp" "udp.cpp" "update.cpp" "identity.cpp" "kvm_link.cpp" "backplane.cpp"
     INCLUDE_DIRS "."
-    REQUIRES app_update esp_app_format esp_driver_gpio esp_driver_i2s esp_netif esp_timer esp_wifi
+    REQUIRES app_update backplane esp_driver_uart nvs_flash esp_app_format esp_driver_gpio esp_driver_i2s esp_netif esp_timer esp_wifi
              kvm_proto ds_hid usb_ids lwip ota_pull status_led wifi_sta
 )
 
