@@ -1,21 +1,22 @@
 ; Philips I2S transmitter, 16-bit stereo (32 BCLK per frame).
 ; Side-set pins: bit 0 = BCLK (base), bit 1 = LRCLK (base + 1). OUT pin = DIN.
-; Each 32-bit FIFO word is (left << 16) | right, MSB first. Data changes on the
+; Each 32-bit FIFO word is (left << 16) | right, MSB first; left goes out while
+; LRCLK is low, as I2S specifies. Data changes on the
 ; falling BCLK edge and the DAC samples on the rising one; LRCLK changes one BCLK
 ; before the MSB, as I2S requires. Two SM cycles per BCLK.
 .program i2s_out
 .side_set 2
-bitloop1:
-    out pins, 1       side 0b10
-    jmp x-- bitloop1  side 0b11
+bitloop_left:                       ; LRCLK low = left channel
     out pins, 1       side 0b00
-    set x, 14         side 0b01
-bitloop0:
-    out pins, 1       side 0b00
-    jmp x-- bitloop0  side 0b01
-    out pins, 1       side 0b10
-public entry_point:
+    jmp x-- bitloop_left  side 0b01
+    out pins, 1       side 0b10     ; left LSB; LRCLK goes high one BCLK early
     set x, 14         side 0b11
+bitloop_right:                      ; LRCLK high = right channel
+    out pins, 1       side 0b10
+    jmp x-- bitloop_right side 0b11
+    out pins, 1       side 0b00     ; right LSB; LRCLK goes low one BCLK early
+public entry_point:
+    set x, 14         side 0b01
 
 % c-sdk {
 #include "hardware/clocks.h"
