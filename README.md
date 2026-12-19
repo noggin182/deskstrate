@@ -25,6 +25,7 @@ USB hubs switch over SWD.
 | `tools` | `release_manifest.py` (CI), `doorbell.py` (ring the boards' update doorbells), `render_icons.py` (the deck's logos) |
 | `firmware/bench` | Signs of life for the bench ESP32-S3 Mini: rainbow LED and a hello-world page. No OTA, no sleep. `esp-bench` |
 | `firmware/radio_test` | Bench tool: Wi-Fi signal test from inside the closed keyboard |
+| `firmware/sub_tone` | Bench tool: test tone from the sub board's RP2350-Zero through its I2S DAC (Pico SDK) |
 | `firmware/swd_dump` | Bench tool: read-only SWD flash dump of a hub's PY32 |
 | `docs/usb-ids.md` | USB VID/PID allocation and the `bcdDevice` variant scheme |
 | `docs/usb-hid.md` | The host device's USB audio + HID reports |
@@ -101,7 +102,7 @@ desk is asleep, fading with the key lights.
 | Host daemons: Windows, Mac | `host.yml` | `host/` or `kvm_proto` change | Policy tests; the daemons as run artifacts |
 | TLS certificates (renew) | `tls.yml` | weekly, or a `tls/*.csr` changes on `main` | Certificates on the `tls` prerelease |
 
-The bench tools (`firmware/bench`, `radio_test`, `swd_dump`) aren't built in CI.
+The bench tools (`firmware/bench`, `radio_test`, `swd_dump`, `sub_tone`) aren't built in CI.
 
 ## Licence
 
