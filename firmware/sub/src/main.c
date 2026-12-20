@@ -167,7 +167,12 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
   (void)rhport;
   audio_control_request_t const *req = (audio_control_request_t const *)p_request;
   if (req->bEntityID == UAC2_ENTITY_FEATURE_UNIT) return feature_set(req, buf);
-  return false;   // the clock is fixed at 48 kHz
+  if (req->bEntityID == UAC2_ENTITY_CLOCK && req->bControlSelector == AUDIO_CS_CTRL_SAM_FREQ &&
+      req->bRequest == AUDIO_CS_REQ_CUR && req->wLength == sizeof(audio_control_cur_4_t)) {
+    // Only 48 kHz is offered; Windows still sets it. Accept that, refuse anything else.
+    return (uint32_t)((audio_control_cur_4_t const *)buf)->bCur == SUB_SAMPLE_RATE;
+  }
+  return false;
 }
 
 bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_request) {
