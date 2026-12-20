@@ -55,7 +55,9 @@ static void status_task(void) {
   } else if (streaming) {
     status_led_set(10, 4, 0);
   } else {
-    status_led_set(0, 0, 10);
+    // Blue pulses twice a second, so a frozen LED means the firmware has hung.
+    bool on = (to_ms_since_boot(get_absolute_time()) / 250) & 1;
+    status_led_set(0, 0, on ? 10 : 2);
   }
 }
 
