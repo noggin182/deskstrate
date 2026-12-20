@@ -42,6 +42,7 @@ string keeps two devices of the same variant apart.
 | --- | --- |
 | `01` | ESP32-S3 Mac bridge |
 | `02` | Per-host RP2040 on core rev 2 |
+| `03` | Sub's speaker board, RP2350-Zero (`firmware/sub`, under `DS_PID_SPEAKERS`) |
 
 ## Others we look for
 

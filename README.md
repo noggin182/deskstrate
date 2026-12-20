@@ -25,6 +25,7 @@ USB hubs switch over SWD.
 | `tools` | `release_manifest.py` (CI), `doorbell.py` (ring the boards' update doorbells), `render_icons.py` (the deck's logos) |
 | `firmware/bench` | Signs of life for the bench ESP32-S3 Mini: rainbow LED and a hello-world page. No OTA, no sleep. `esp-bench` |
 | `firmware/radio_test` | Bench tool: Wi-Fi signal test from inside the closed keyboard |
+| `firmware/sub` | Sub's speaker board (RP2350-Zero, Pico SDK): USB sound card + HID feeding the I2S DAC |
 | `firmware/sub_tone` | Bench tool: test tone from the sub board's RP2350-Zero through its I2S DAC (Pico SDK) |
 | `firmware/swd_dump` | Bench tool: read-only SWD flash dump of a hub's PY32 |
 | `docs/usb-ids.md` | USB VID/PID allocation and the `bcdDevice` variant scheme |

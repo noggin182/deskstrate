@@ -36,6 +36,7 @@
  * number string keeps two devices of the same variant apart. */
 #define DS_BCD_HW_BRIDGE        0x01u    /* ESP32-S3 Mac bridge (firmware/bridge) */
 #define DS_BCD_HW_CORE_RP2040   0x02u    /* per-host RP2040 on core rev 2 */
+#define DS_BCD_HW_SUB_RP2350    0x03u    /* sub's speaker board, RP2350-Zero (firmware/sub) */
 #define DS_BCD(hw, proto)       ((unsigned)(((hw) & 0xFFu) << 8 | ((proto) & 0xFFu)))
 
 #define DS_USB_MANUFACTURER     "Deskstrate"
