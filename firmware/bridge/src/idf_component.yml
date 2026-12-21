@@ -1,3 +1,5 @@
 dependencies:
   # TinyUSB for the S3's USB OTG port: the Mac sees "Deskstrate" (usb.h).
   espressif/esp_tinyusb: "^3.0.0"
+  # For led_test.cpp; status_led already uses it.
+  espressif/led_strip: "^3.0.0"

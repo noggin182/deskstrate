@@ -58,6 +58,19 @@ plugging it in, which starts the ROM bootloader with its USB Serial/JTAG port. F
 port by MAC (CLAUDE.md), then
 `pio run -d firmware/bridge -t upload --upload-port COMx` and replug it.
 
+## LED test (bench)
+
+`pio run -d firmware/bridge -e led_test` builds a test for the speaker LED boards
+(`hardware/speaker-led-board`) instead of the bridge, for a blue S3-Zero. Wire the LED board's
+5V to 5V, GND to GND and DIN to pin 13. It repeats red, green, blue, white, then one pixel at
+a time in chain order (centre last), then a rainbow; the onboard LED shows the same colour.
+Both board sizes work with the default of 9 pixels.
+
+A board already running the bridge takes it over USB, with no button:
+`tools/ds_hid.py update firmware/bridge/.pio/build/led_test/firmware.bin`. The test has no
+Wi-Fi or self-update, so it stays until replaced the same way, or hold BOOT for 3 s to go back
+to the firmware it replaced.
+
 ## Bring-up
 
 1. Flash it once by cable, as above. The spare Super Mini ran the kb firmware before, so

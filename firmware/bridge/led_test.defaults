@@ -1,0 +1,4 @@
+# On top of sdkconfig.defaults for the led_test env: the speaker LED board test, for a blue
+# S3-Zero / S3 Mini (onboard WS2812 on GPIO21).
+CONFIG_DESKSTRATE_BRIDGE_LED_TEST=y
+CONFIG_DESKSTRATE_BRIDGE_LED_GPIO=21

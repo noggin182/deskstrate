@@ -7,8 +7,10 @@
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "led_test.h"
 #include "ota_pull.h"
 #include "sdkconfig.h"
 #include "status_led.h"
@@ -26,6 +28,17 @@ static void fault(const char *what, esp_err_t err) {
 
 static void on_request(const kvm_msg_t &request) { udp::send_request(request); }
 
+#if CONFIG_DESKSTRATE_BRIDGE_LED_TEST
+extern "C" void app_main(void) {
+    const esp_err_t usb_err = usb::start(on_request);
+    ESP_LOGI(TAG, "LED test build %s", esp_app_get_description()->version);
+    const esp_err_t err = led_test::start();
+    if (err != ESP_OK) ESP_LOGE(TAG, "LED test not started: %s", esp_err_to_name(err));
+    // Keep this image only if it can be replaced over USB again; if not, the next reset
+    // rolls back to the previous one.
+    if (usb_err == ESP_OK && err == ESP_OK) esp_ota_mark_app_valid_cancel_rollback();
+}
+#else
 extern "C" void app_main(void) {
     status_led::start(static_cast<gpio_num_t>(CONFIG_DESKSTRATE_BRIDGE_LED_GPIO));
     // First, so every log line from here on reaches the Mac as a LOG report.
@@ -69,3 +82,4 @@ extern "C" void app_main(void) {
         }
     }
 }
+#endif
