@@ -62,9 +62,9 @@ port by MAC (CLAUDE.md), then
 
 `pio run -d firmware/bridge -e led_test` builds a test for the speaker LED boards
 (`hardware/speaker-led-board`) instead of the bridge, for a blue S3-Zero. Wire the LED board's
-5V to 5V, GND to GND and DIN to pin 13. It repeats red, green, blue, white, then one pixel at
-a time in chain order (centre last), then a rainbow; the onboard LED shows the same colour.
-Both board sizes work with the default of 9 pixels.
+5V to 5V, GND to GND and DIN to pin 13. A rainbow turns
+round the edge LEDs, the centre one stays off, and the onboard LED copies the first edge
+LED. It drives a speaker board's 7 pixels; set 9 in menuconfig for the sub.
 
 A board already running the bridge takes it over USB, with no button:
 `tools/ds_hid.py update firmware/bridge/.pio/build/led_test/firmware.bin`. The test has no

@@ -1,4 +1,4 @@
-// Bench test for the speaker LED boards (hardware/speaker-led-board): cycles colours on the
+// Bench test for the speaker LED boards (hardware/speaker-led-board): a rainbow on the
 // pixels wired to CONFIG_DESKSTRATE_BRIDGE_LED_TEST_GPIO. Only in the led_test build.
 #pragma once
 

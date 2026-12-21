@@ -23,7 +23,7 @@ constexpr int kFrameMs = 20;
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
-led_strip_handle_t onboard = nullptr;  // shows the colour the ring should be
+led_strip_handle_t onboard = nullptr;  // shows the first pixel's colour
 
 struct Rgb {
     uint32_t r, g, b;
@@ -64,13 +64,6 @@ void set(led_strip_handle_t strip, int i, Rgb c) {
     led_strip_set_pixel(strip, i, c.r * kLevel / 255, c.g * kLevel / 255, c.b * kLevel / 255);
 }
 
-// All pixels one colour; `only` >= 0 lights just that one.
-void fill(Rgb c, int ms, int only = -1) {
-    for (int i = 0; i < kPixels; i++) set(ring, i, only < 0 || only == i ? c : Rgb{0, 0, 0});
-    if (onboard) set(onboard, 0, c);
-    for (int t = 0; t < ms; t += kFrameMs) show();
-}
-
 // Hue 0-1535 round the colour wheel.
 Rgb wheel(uint32_t hue) {
     hue %= 1536;
@@ -85,21 +78,15 @@ Rgb wheel(uint32_t hue) {
     }
 }
 
+// A rainbow turning round the edge, the hues evenly spread (60 degrees apart on a speaker's
+// 6), with the centre pixel, last in the chain, off.
 void task(void *) {
-    for (;;) {
-        ESP_LOGI(TAG, "red, green, blue, white");
-        fill({255, 0, 0}, 1500);
-        fill({0, 255, 0}, 1500);
-        fill({0, 0, 255}, 1500);
-        fill({255, 255, 255}, 1500);
-        ESP_LOGI(TAG, "one at a time, in chain order (centre last)");
-        for (int i = 0; i < kPixels; i++) fill({255, 255, 255}, 500, i);
-        ESP_LOGI(TAG, "rainbow");
-        for (uint32_t hue = 0; hue < 3 * 1536; hue += 12) {  // ~8 s
-            for (int i = 0; i < kPixels; i++) set(ring, i, wheel(hue + i * 1536 / kPixels));
-            if (onboard) set(onboard, 0, wheel(hue));
-            show();
-        }
+    constexpr int kEdge = kPixels - 1;
+    for (uint32_t hue = 0;; hue = (hue + 5) % 1536) {  // ~6 s per turn
+        for (int i = 0; i < kEdge; i++) set(ring, i, wheel(hue + i * 1536 / kEdge));
+        set(ring, kEdge, {0, 0, 0});
+        if (onboard) set(onboard, 0, wheel(hue));  // the first pixel's colour
+        show();
     }
 }
 

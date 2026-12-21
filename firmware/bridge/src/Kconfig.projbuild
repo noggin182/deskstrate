@@ -49,7 +49,7 @@ menu "Deskstrate bridge"
         bool "Speaker LED board test instead of the bridge (bench only)"
         default n
         help
-            Cycles colours on a speaker LED board. No audio, Wi-Fi or self-update; USB
+            Turns a rainbow round a speaker LED board. No audio, Wi-Fi or self-update; USB
             stays up so tools/ds_hid.py can show its log and flash the next image.
 
     config DESKSTRATE_BRIDGE_LED_TEST_GPIO
@@ -60,10 +60,10 @@ menu "Deskstrate bridge"
 
     config DESKSTRATE_BRIDGE_LED_TEST_PIXELS
         int "LED test pixels"
-        range 1 64
-        default 9
+        range 2 64
+        default 7
         depends on DESKSTRATE_BRIDGE_LED_TEST
         help
-            9 for the sub board. The 7-pixel speaker boards ignore the extra data.
+            Edge pixels plus the centre one: 7 for a speaker board, 9 for the sub.
 
 endmenu
