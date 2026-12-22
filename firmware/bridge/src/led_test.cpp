@@ -26,15 +26,17 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 constexpr float kEdgeLevel = 0.25f;  // dim, so the centre stands out
 constexpr float kGamma = 2.2f;
 constexpr int kFrameMs = 10;
-constexpr int kLapMs = 15000;            // the ring's drift round the whole colour wheel
-constexpr float kNeighbour = 20.0f;      // degrees of hue between neighbouring edge pixels
+constexpr int kLapMs = 32000;            // the colours' drift round the whole colour wheel
+constexpr int kTurnMs = 4000;            // the split's turn round the ring (kLapMs is a multiple)
+constexpr float kRad = 3.14159265f / 180.0f;
+constexpr float kFadeDeg = 35.0f;        // a pixel fades within this angle of the split
 constexpr int kBeatMs = 500;             // 120 bpm
 constexpr int kSwingMs = 40;             // the centre's hue swinging to the opposite one
 constexpr float kDecayMs = 110.0f;       // and easing back
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
-led_strip_handle_t onboard = nullptr;  // shows the first pixel's colour
+led_strip_handle_t onboard = nullptr;  // shows the first half's colour
 
 struct Rgb {
     float r, g, b;  // 0-1, before gamma
@@ -90,25 +92,28 @@ Rgb wheel(float hue) {
     }
 }
 
-// The edge drifts round the colour wheel with neighbours kNeighbour apart, out to the far
-// side and back so there is no jump where the ring closes. The centre pixel, last in the
-// chain, is always at full in the edge's middle hue; on each beat its hue swings to the
-// opposite one and eases back, round the wheel so it never passes through white.
-// Simulated: nothing listens to any audio.
+// The edge is two halves in opposite hues, turning clockwise (seen from the LED side) while
+// the hues drift. A pixel fades out as the split reaches it and back in with the other
+// colour, so the turn looks smooth on few pixels and the hues never mix to white. The centre
+// pixel, last in the chain, is always at full in one half's hue; on each beat it swings round
+// the wheel to the other's and eases back. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
-    int lap = 0, beat = 0;
+    const float full = sinf(kFadeDeg * kRad);
+    int t = 0, beat = 0;
     for (;;) {
-        const float hue = 360.0f * lap / kLapMs;
+        const float hue = 360.0f * t / kLapMs;
+        const float turn = 360.0f * (t % kTurnMs) / kTurnMs;
         for (int i = 0; i < kEdge; i++) {
-            const int step = i <= kEdge / 2 ? i : kEdge - i;
-            set(ring, i, wheel(hue + step * kNeighbour), kEdgeLevel);
+            // 0 at the split, positive in one half, negative in the other.
+            const float side = sinf((i * 360.0f / kEdge - turn) * kRad) / full;
+            set(ring, i, wheel(side > 0 ? hue : hue + 180.0f), kEdgeLevel * fminf(fabsf(side), 1.0f));
         }
         const float swing = beat < kSwingMs ? static_cast<float>(beat) / kSwingMs : expf(-(beat - kSwingMs) / kDecayMs);
-        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour + 180.0f * swing), 1.0f);
-        if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first pixel's colour
+        set(ring, kEdge, wheel(hue + 180.0f * swing), 1.0f);
+        if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first half's colour
         show();
-        lap = (lap + kFrameMs) % kLapMs;
+        t = (t + kFrameMs) % kLapMs;
         beat = (beat + kFrameMs) % kBeatMs;
     }
 }

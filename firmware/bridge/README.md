@@ -63,8 +63,9 @@ port by MAC (CLAUDE.md), then
 `pio run -d firmware/bridge -e led_test` builds a test for the speaker LED boards
 (`hardware/speaker-led-board`) instead of the bridge, for a blue S3-Zero. Wire the LED board's
 5V to 5V, GND to GND and DIN to pin 13. The edge LEDs
-drift round the colour wheel, neighbours 20 degrees apart, and the centre one follows
-them, swinging to the opposite colour on each beat (simulated, there is no audio). The onboard LED copies the first edge LED.
+are two halves in opposite colours, turning round the ring as the colours drift. The centre one
+matches one half and swings to the other's colour on each beat (simulated, there is no audio).
+The onboard LED shows the first half's colour.
 It drives a speaker board's 7 pixels; set 9 in menuconfig for the sub.
 
 A board already running the bridge takes it over USB, with no button:
