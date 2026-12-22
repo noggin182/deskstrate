@@ -21,17 +21,18 @@ constexpr gpio_num_t kDataGpio = static_cast<gpio_num_t>(CONFIG_DESKSTRATE_BRIDG
 constexpr int kPixels = CONFIG_DESKSTRATE_BRIDGE_LED_TEST_PIXELS;
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 // Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
-// board is tiny and sits in a closed cap (80 C maximum): the edge stays below full, and only
-// the centre pixel is at full.
-constexpr float kEdgeLevel = 0.25f;  // dim, so the centre stands out
+// board is tiny and sits in a closed cap (80 C maximum): keep them all well below full.
+constexpr float kEdgeLevel = 0.4f;
+constexpr float kCentreLevel = 0.5f;     // brighter washes the edge's colours out
 constexpr float kGamma = 2.2f;
 constexpr int kFrameMs = 10;
 constexpr int kLapMs = 32000;            // the colours' drift round the whole colour wheel
 constexpr int kTurnMs = 4000;            // the split's turn round the ring (kLapMs is a multiple)
 constexpr float kRad = 3.14159265f / 180.0f;
+constexpr float kApart = 90.0f;          // degrees of hue between the halves; opposites blend to white
 constexpr float kFadeDeg = 35.0f;        // a pixel fades within this angle of the split
 constexpr int kBeatMs = 500;             // 120 bpm
-constexpr int kSwingMs = 40;             // the centre's hue swinging to the opposite one
+constexpr int kSwingMs = 40;             // the centre's hue swinging to the other half's
 constexpr float kDecayMs = 110.0f;       // and easing back
 constexpr int kHoldMs = 3000;
 
@@ -92,10 +93,10 @@ Rgb wheel(float hue) {
     }
 }
 
-// The edge is two halves in opposite hues, turning clockwise (seen from the LED side) while
+// The edge is two halves kApart in hue, turning clockwise (seen from the LED side) while
 // the hues drift. A pixel fades out as the split reaches it and back in with the other
 // colour, so the turn looks smooth on few pixels and the hues never mix to white. The centre
-// pixel, last in the chain, is always at full in one half's hue; on each beat it swings round
+// pixel, last in the chain, is always lit in one half's hue; on each beat it swings round
 // the wheel to the other's and eases back. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
@@ -107,10 +108,10 @@ void task(void *) {
         for (int i = 0; i < kEdge; i++) {
             // 0 at the split, positive in one half, negative in the other.
             const float side = sinf((i * 360.0f / kEdge - turn) * kRad) / full;
-            set(ring, i, wheel(side > 0 ? hue : hue + 180.0f), kEdgeLevel * fminf(fabsf(side), 1.0f));
+            set(ring, i, wheel(side > 0 ? hue : hue + kApart), kEdgeLevel * fminf(fabsf(side), 1.0f));
         }
         const float swing = beat < kSwingMs ? static_cast<float>(beat) / kSwingMs : expf(-(beat - kSwingMs) / kDecayMs);
-        set(ring, kEdge, wheel(hue + 180.0f * swing), 1.0f);
+        set(ring, kEdge, wheel(hue + kApart * swing), kCentreLevel);
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first half's colour
         show();
         t = (t + kFrameMs) % kLapMs;
