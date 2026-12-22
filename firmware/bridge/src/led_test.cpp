@@ -1,5 +1,8 @@
 #include "led_test.h"
 
+#include <atomic>
+#include <cmath>
+
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -18,15 +21,25 @@ const char *TAG = "led_test";
 constexpr gpio_num_t kDataGpio = static_cast<gpio_num_t>(CONFIG_DESKSTRATE_BRIDGE_LED_TEST_GPIO);
 constexpr int kPixels = CONFIG_DESKSTRATE_BRIDGE_LED_TEST_PIXELS;
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
-constexpr uint32_t kLevel = 60;  // of 255: easy on the eyes, and ~9 pixels stay light on USB power
-constexpr int kFrameMs = 20;
+// Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
+// board is tiny and sits in a closed cap (80 C maximum): the edge stays below full, and only
+// the centre's short pulses reach it.
+constexpr float kEdgeLevel = 160.0f / 255.0f;
+constexpr float kGamma = 2.2f;
+constexpr int kFrameMs = 10;
+constexpr int kLapMs = 15000;            // the ring's drift round the whole colour wheel
+constexpr float kNeighbour = 20.0f;      // degrees of hue between neighbouring edge pixels
+constexpr int kBeatMs = 500;             // 120 bpm
+constexpr float kDecayMs = 220.0f;
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
 led_strip_handle_t onboard = nullptr;  // shows the first pixel's colour
 
+std::atomic<bool> go_back{false};
+
 struct Rgb {
-    uint32_t r, g, b;
+    float r, g, b;  // 0-1, before gamma
 };
 
 esp_err_t new_strip(gpio_num_t gpio, int pixels, led_strip_handle_t *out) {
@@ -39,54 +52,67 @@ esp_err_t new_strip(gpio_num_t gpio, int pixels, led_strip_handle_t *out) {
     return led_strip_new_rmt_device(&strip, &rmt, out);
 }
 
-// Shows one frame, then handles the BOOT button: held for 3 s, it goes back to the firmware
-// in the other OTA slot (what was running before this test was sent over USB).
+// Shows one frame, then goes back to the firmware in the other OTA slot (what was running
+// before this test was sent over USB) if BOOT has been held for 3 s or previous_firmware()
+// was called.
 void show() {
     static int held_ms = 0;
     led_strip_refresh(ring);
     if (onboard) led_strip_refresh(onboard);
     vTaskDelay(pdMS_TO_TICKS(kFrameMs));
     held_ms = gpio_get_level(kBootButton) == 0 ? held_ms + kFrameMs : 0;
-    if (held_ms != kHoldMs) return;
+    if (held_ms != kHoldMs && !go_back.exchange(false)) return;
     const esp_err_t err = esp_ota_set_boot_partition(esp_ota_get_next_update_partition(nullptr));
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "no previous firmware to go back to: %s", esp_err_to_name(err));
         return;
     }
-    ESP_LOGI(TAG, "BOOT held: back to the previous firmware");
+    ESP_LOGI(TAG, "back to the previous firmware");
     led_strip_clear(ring);
     if (onboard) led_strip_clear(onboard);
     vTaskDelay(pdMS_TO_TICKS(200));
     esp_restart();
 }
 
-void set(led_strip_handle_t strip, int i, Rgb c) {
-    led_strip_set_pixel(strip, i, c.r * kLevel / 255, c.g * kLevel / 255, c.b * kLevel / 255);
+void set(led_strip_handle_t strip, int i, Rgb c, float level) {
+    auto out = [level](float v) { return static_cast<uint32_t>(powf(v, kGamma) * level * 255.0f + 0.5f); };
+    led_strip_set_pixel(strip, i, out(c.r), out(c.g), out(c.b));
 }
 
-// Hue 0-1535 round the colour wheel.
-Rgb wheel(uint32_t hue) {
-    hue %= 1536;
-    const uint32_t x = hue % 256;
-    switch (hue / 256) {
-        case 0: return {255, x, 0};
-        case 1: return {255 - x, 255, 0};
-        case 2: return {0, 255, x};
-        case 3: return {0, 255 - x, 255};
-        case 4: return {x, 0, 255};
-        default: return {255, 0, 255 - x};
+// A fully saturated hue, in degrees.
+Rgb wheel(float hue) {
+    hue = fmodf(hue, 360.0f) / 60.0f;
+    const float x = hue - floorf(hue);
+    switch (static_cast<int>(hue)) {
+        case 0: return {1, x, 0};
+        case 1: return {1 - x, 1, 0};
+        case 2: return {0, 1, x};
+        case 3: return {0, 1 - x, 1};
+        case 4: return {x, 0, 1};
+        default: return {1, 0, 1 - x};
     }
 }
 
-// A rainbow turning round the edge, the hues evenly spread (60 degrees apart on a speaker's
-// 6), with the centre pixel, last in the chain, off.
+// The edge drifts round the colour wheel with neighbours kNeighbour apart, out to the far
+// side and back so there is no jump where the ring closes. The centre pixel, last in the
+// chain, pulses in the same colours like a bass drum: up at once, then a slower fade, with
+// every other beat softer. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
-    for (uint32_t hue = 0;; hue = (hue + 5) % 1536) {  // ~6 s per turn
-        for (int i = 0; i < kEdge; i++) set(ring, i, wheel(hue + i * 1536 / kEdge));
-        set(ring, kEdge, {0, 0, 0});
-        if (onboard) set(onboard, 0, wheel(hue));  // the first pixel's colour
+    int lap = 0, beat = 0;
+    for (;;) {
+        const float hue = 360.0f * lap / kLapMs;
+        for (int i = 0; i < kEdge; i++) {
+            const int step = i <= kEdge / 2 ? i : kEdge - i;
+            set(ring, i, wheel(hue + step * kNeighbour), kEdgeLevel);
+        }
+        const float hit = beat < kBeatMs ? 1.0f : 0.8f;
+        const float pulse = hit * expf(-(beat % kBeatMs) / kDecayMs);
+        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour), powf(pulse, kGamma));
+        if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first pixel's colour
         show();
+        lap = (lap + kFrameMs) % kLapMs;
+        beat = (beat + kFrameMs) % (2 * kBeatMs);
     }
 }
 
@@ -108,5 +134,7 @@ esp_err_t start() {
     ESP_LOGI(TAG, "%d pixels on GPIO %d", kPixels, (int)kDataGpio);
     return xTaskCreate(task, "led_test", 4096, nullptr, 2, nullptr) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
+
+void previous_firmware() { go_back = true; }
 
 }  // namespace led_test
