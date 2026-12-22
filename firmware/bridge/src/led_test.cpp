@@ -22,15 +22,15 @@ constexpr int kPixels = CONFIG_DESKSTRATE_BRIDGE_LED_TEST_PIXELS;
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 // Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
 // board is tiny and sits in a closed cap (80 C maximum): the edge stays below full, and only
-// the centre's short pulses reach it.
+// the centre pixel is at full.
 constexpr float kEdgeLevel = 0.25f;  // dim, so the centre stands out
 constexpr float kGamma = 2.2f;
 constexpr int kFrameMs = 10;
 constexpr int kLapMs = 15000;            // the ring's drift round the whole colour wheel
 constexpr float kNeighbour = 20.0f;      // degrees of hue between neighbouring edge pixels
 constexpr int kBeatMs = 500;             // 120 bpm
-constexpr int kHitMs = 80;               // at full brightness, long enough for the eye to see it as full
-constexpr float kDecayMs = 300.0f;
+constexpr int kSwingMs = 40;             // the centre's hue swinging to the opposite one
+constexpr float kDecayMs = 110.0f;       // and easing back
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
@@ -92,7 +92,9 @@ Rgb wheel(float hue) {
 
 // The edge drifts round the colour wheel with neighbours kNeighbour apart, out to the far
 // side and back so there is no jump where the ring closes. The centre pixel, last in the
-// chain, pulses in the opposite hue to the middle of the edge's, like a bass drum: straight to full, then a slower fade. Simulated: nothing listens to any audio.
+// chain, is always at full in the edge's middle hue; on each beat its hue swings to the
+// opposite one and eases back, round the wheel so it never passes through white.
+// Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
     int lap = 0, beat = 0;
@@ -102,8 +104,8 @@ void task(void *) {
             const int step = i <= kEdge / 2 ? i : kEdge - i;
             set(ring, i, wheel(hue + step * kNeighbour), kEdgeLevel);
         }
-        const float pulse = beat < kHitMs ? 1.0f : expf(-(beat - kHitMs) / kDecayMs);
-        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour + 180.0f), powf(pulse, kGamma));
+        const float swing = beat < kSwingMs ? static_cast<float>(beat) / kSwingMs : expf(-(beat - kSwingMs) / kDecayMs);
+        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour + 180.0f * swing), 1.0f);
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first pixel's colour
         show();
         lap = (lap + kFrameMs) % kLapMs;
