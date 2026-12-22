@@ -1,6 +1,5 @@
 #include "led_test.h"
 
-#include <atomic>
 #include <cmath>
 
 #include "driver/gpio.h"
@@ -36,8 +35,6 @@ constexpr int kHoldMs = 3000;
 led_strip_handle_t ring = nullptr;
 led_strip_handle_t onboard = nullptr;  // shows the first pixel's colour
 
-std::atomic<bool> go_back{false};
-
 struct Rgb {
     float r, g, b;  // 0-1, before gamma
 };
@@ -53,15 +50,14 @@ esp_err_t new_strip(gpio_num_t gpio, int pixels, led_strip_handle_t *out) {
 }
 
 // Shows one frame, then goes back to the firmware in the other OTA slot (what was running
-// before this test was sent over USB) if BOOT has been held for 3 s or previous_firmware()
-// was called.
+// before this test was sent over USB) if BOOT has been held for 3 s.
 void show() {
     static int held_ms = 0;
     led_strip_refresh(ring);
     if (onboard) led_strip_refresh(onboard);
     vTaskDelay(pdMS_TO_TICKS(kFrameMs));
     held_ms = gpio_get_level(kBootButton) == 0 ? held_ms + kFrameMs : 0;
-    if (held_ms != kHoldMs && !go_back.exchange(false)) return;
+    if (held_ms != kHoldMs) return;
     const esp_err_t err = esp_ota_set_boot_partition(esp_ota_get_next_update_partition(nullptr));
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "no previous firmware to go back to: %s", esp_err_to_name(err));
@@ -95,7 +91,7 @@ Rgb wheel(float hue) {
 
 // The edge drifts round the colour wheel with neighbours kNeighbour apart, out to the far
 // side and back so there is no jump where the ring closes. The centre pixel, last in the
-// chain, pulses in the same colours like a bass drum: up at once, then a slower fade, with
+// chain, pulses in the opposite hue to the middle of the edge's, like a bass drum: up at once, then a slower fade, with
 // every other beat softer. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
@@ -108,7 +104,7 @@ void task(void *) {
         }
         const float hit = beat < kBeatMs ? 1.0f : 0.8f;
         const float pulse = hit * expf(-(beat % kBeatMs) / kDecayMs);
-        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour), powf(pulse, kGamma));
+        set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour + 180.0f), powf(pulse, kGamma));
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first pixel's colour
         show();
         lap = (lap + kFrameMs) % kLapMs;
@@ -134,7 +130,5 @@ esp_err_t start() {
     ESP_LOGI(TAG, "%d pixels on GPIO %d", kPixels, (int)kDataGpio);
     return xTaskCreate(task, "led_test", 4096, nullptr, 2, nullptr) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
-
-void previous_firmware() { go_back = true; }
 
 }  // namespace led_test

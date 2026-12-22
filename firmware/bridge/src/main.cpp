@@ -29,14 +29,8 @@ static void fault(const char *what, esp_err_t err) {
 static void on_request(const kvm_msg_t &request) { udp::send_request(request); }
 
 #if CONFIG_DESKSTRATE_BRIDGE_LED_TEST
-// A REQUEST for both hubs on guest 2 ("--22"), which no host daemon sends, does what holding
-// BOOT does, so the next test can be loaded without overwriting the board's real firmware.
-static void on_test_request(const kvm_msg_t &r) {
-    if (r.b[KVM_HUB_HID] == KVM_HUB_GUEST2 && r.b[KVM_HUB_MEDIA] == KVM_HUB_GUEST2) led_test::previous_firmware();
-}
-
 extern "C" void app_main(void) {
-    const esp_err_t usb_err = usb::start(on_test_request);
+    const esp_err_t usb_err = usb::start(nullptr);
     ESP_LOGI(TAG, "LED test build %s", esp_app_get_description()->version);
     const esp_err_t err = led_test::start();
     if (err != ESP_OK) ESP_LOGE(TAG, "LED test not started: %s", esp_err_to_name(err));
