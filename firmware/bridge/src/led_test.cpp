@@ -23,7 +23,7 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 // Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
 // board is tiny and sits in a closed cap (80 C maximum): keep them all well below full.
 constexpr float kEdgeLevel = 0.4f;
-constexpr float kCentreLevel = 0.0f;     // off, to compare; 0.5 brings the beat back (more washes the edge out)
+constexpr float kCentreLevel = 0.5f;     // brighter washes the edge's colours out
 constexpr float kGamma = 2.2f;
 constexpr float kTotal = 1.3f;           // light per pixel at level 1; 1 = one colour at full
 constexpr int kFrameMs = 10;
@@ -33,6 +33,7 @@ constexpr float kRad = 3.14159265f / 180.0f;
 constexpr float kApart = 90.0f;          // degrees of hue between the halves; opposites blend to white
 constexpr float kFadeDeg = 35.0f;        // a pixel changes colour within this angle of the split
 constexpr int kBeatMs = 1500;            // 40 bpm
+constexpr int kBeatsOn = 4;              // beats played, then as many missed
 constexpr int kSwingMs = 40;             // the centre's hue swinging to the other half's
 constexpr float kDecayMs = 110.0f;       // and easing back
 constexpr int kHoldMs = 3000;
@@ -120,12 +121,14 @@ void task(void *) {
             const float side = sinf((i * 360.0f / kEdge - turn) * kRad) / full;
             set(ring, i, mix(one, two, 0.5f - 0.5f * fmaxf(-1.0f, fminf(side, 1.0f))), kEdgeLevel);
         }
-        const float swing = beat < kSwingMs ? static_cast<float>(beat) / kSwingMs : expf(-(beat - kSwingMs) / kDecayMs);
+        const int since = beat % kBeatMs;
+        float swing = since < kSwingMs ? static_cast<float>(since) / kSwingMs : expf(-(since - kSwingMs) / kDecayMs);
+        if (beat >= kBeatsOn * kBeatMs) swing = 0;  // missed: stays in its own half's hue
         set(ring, kEdge, wheel(hue + kApart * swing), kCentreLevel);
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first half's colour
         show();
         t = (t + kFrameMs) % kLapMs;
-        beat = (beat + kFrameMs) % kBeatMs;
+        beat = (beat + kFrameMs) % (2 * kBeatsOn * kBeatMs);
     }
 }
 
