@@ -29,7 +29,8 @@ constexpr int kFrameMs = 10;
 constexpr int kLapMs = 15000;            // the ring's drift round the whole colour wheel
 constexpr float kNeighbour = 20.0f;      // degrees of hue between neighbouring edge pixels
 constexpr int kBeatMs = 500;             // 120 bpm
-constexpr float kDecayMs = 220.0f;
+constexpr int kHitMs = 80;               // at full brightness, long enough for the eye to see it as full
+constexpr float kDecayMs = 300.0f;
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
@@ -91,8 +92,7 @@ Rgb wheel(float hue) {
 
 // The edge drifts round the colour wheel with neighbours kNeighbour apart, out to the far
 // side and back so there is no jump where the ring closes. The centre pixel, last in the
-// chain, pulses in the opposite hue to the middle of the edge's, like a bass drum: up at once, then a slower fade, with
-// every other beat softer. Simulated: nothing listens to any audio.
+// chain, pulses in the opposite hue to the middle of the edge's, like a bass drum: straight to full, then a slower fade. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
     int lap = 0, beat = 0;
@@ -102,13 +102,12 @@ void task(void *) {
             const int step = i <= kEdge / 2 ? i : kEdge - i;
             set(ring, i, wheel(hue + step * kNeighbour), kEdgeLevel);
         }
-        const float hit = beat < kBeatMs ? 1.0f : 0.8f;
-        const float pulse = hit * expf(-(beat % kBeatMs) / kDecayMs);
+        const float pulse = beat < kHitMs ? 1.0f : expf(-(beat - kHitMs) / kDecayMs);
         set(ring, kEdge, wheel(hue + kEdge / 4.0f * kNeighbour + 180.0f), powf(pulse, kGamma));
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first pixel's colour
         show();
         lap = (lap + kFrameMs) % kLapMs;
-        beat = (beat + kFrameMs) % (2 * kBeatMs);
+        beat = (beat + kFrameMs) % kBeatMs;
     }
 }
 
