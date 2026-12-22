@@ -21,9 +21,11 @@ constexpr gpio_num_t kDataGpio = static_cast<gpio_num_t>(CONFIG_DESKSTRATE_BRIDG
 constexpr int kPixels = CONFIG_DESKSTRATE_BRIDGE_LED_TEST_PIXELS;
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 // Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
-// board is tiny and sits in a closed cap (80 C maximum): keep them all well below full.
+// board is tiny and sits in a closed cap (80 C maximum): keep them well below full,
+// but for the centre's short hits.
 constexpr float kEdgeLevel = 0.4f;
-constexpr float kCentreLevel = 0.5f;     // brighter washes the edge's colours out
+constexpr float kCentreLevel = 0.5f;     // brighter all the time washes the edge's colours out
+constexpr float kHitLevel = 1.0f;        // the centre at the top of a beat
 constexpr float kGamma = 2.2f;
 constexpr float kTotal = 1.3f;           // light per pixel at level 1; 1 = one colour at full
 constexpr int kFrameMs = 10;
@@ -107,7 +109,7 @@ Rgb mix(const Rgb &a, const Rgb &b, float to_b) {
 // the hues drift. A pixel crossfades to the other colour as the split passes, in light output,
 // and the pixel opposite does the reverse, so the ring's total light stays constant. The centre
 // pixel, last in the chain, is always lit in one half's hue; on each beat it swings round
-// the wheel to the other's and eases back. Simulated: nothing listens to any audio.
+// the wheel to the other's, brightening with it, and eases back. Simulated: nothing listens to any audio.
 void task(void *) {
     constexpr int kEdge = kPixels - 1;
     const float full = sinf(kFadeDeg * kRad);
@@ -124,7 +126,7 @@ void task(void *) {
         const int since = beat % kBeatMs;
         float swing = since < kSwingMs ? static_cast<float>(since) / kSwingMs : expf(-(since - kSwingMs) / kDecayMs);
         if (beat >= kBeatsOn * kBeatMs) swing = 0;  // missed: stays in its own half's hue
-        set(ring, kEdge, wheel(hue + kApart * swing), kCentreLevel);
+        set(ring, kEdge, wheel(hue + kApart * swing), kCentreLevel + (kHitLevel - kCentreLevel) * swing);
         if (onboard) set(onboard, 0, wheel(hue), 0.2f);  // the first half's colour
         show();
         t = (t + kFrameMs) % kLapMs;
