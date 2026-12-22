@@ -23,7 +23,7 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 // Peak drive. The SK6805 is about 5 mA per colour at full, so USB power is no limit, but the
 // board is tiny and sits in a closed cap (80 C maximum): keep them all well below full.
 constexpr float kEdgeLevel = 0.4f;
-constexpr float kCentreLevel = 0.5f;     // brighter washes the edge's colours out
+constexpr float kCentreLevel = 0.0f;     // off, to compare; 0.5 brings the beat back (more washes the edge out)
 constexpr float kGamma = 2.2f;
 constexpr int kFrameMs = 10;
 constexpr int kLapMs = 32000;            // the colours' drift round the whole colour wheel
