@@ -33,7 +33,7 @@ constexpr float kApart = 90.0f;          // degrees of hue between the halves; o
 constexpr float kFadeDeg = 35.0f;        // a pixel fades within this angle of the split
 constexpr int kBeatMs = 1500;            // 40 bpm
 constexpr int kSwingMs = 40;             // the centre's hue swinging to the other half's
-constexpr float kDecayMs = 330.0f;       // and easing back
+constexpr float kDecayMs = 110.0f;       // and easing back
 constexpr int kHoldMs = 3000;
 
 led_strip_handle_t ring = nullptr;
